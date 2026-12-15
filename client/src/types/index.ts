@@ -2,9 +2,19 @@ export type UserRole = 'user' | 'admin';
 
 export interface User {
   id: string;
+  _id?: string;
   name: string;
   email: string;
   role: UserRole;
+}
+
+export interface Offer {
+  id: string;
+  title: string;
+  category: string;
+  short: string;
+  date: string;
+  style: string;
 }
 
 export interface MovieGenre {
@@ -53,50 +63,102 @@ export interface Cinema {
   rooms: number;
 }
 
+export interface Room {
+  id: string;
+  _id?: string;
+  name: string;
+  rows: number;
+  cols: number;
+  vipRows: number[];
+}
+
 export interface Showtime {
   id: string;
+  _id?: string;
   movieId: string;
-  cinemaId: string;
-  room: string;
+  roomId: string;
+  room?: Room | null;
   startTime: string;
+  endTime: string;
   price: number;
+  vipPrice: number;
+  bookedSeats?: string[];
+}
+
+export interface ShowtimeDetailResponse {
+  showtime: Showtime;
+  room: Room;
   bookedSeats: string[];
 }
 
-export type BookingStatus = 'pending' | 'confirmed' | 'cancelled';
+export type BookingStatus = 'paid' | 'cancelled';
+
+export interface PopulatedRoomRef {
+  id?: string;
+  _id?: string;
+  name: string;
+}
+
+export interface PopulatedShowtime {
+  id?: string;
+  _id?: string;
+  movieId: string;
+  roomId: string | PopulatedRoomRef;
+  startTime: string;
+  endTime: string;
+  price: number;
+  vipPrice: number;
+}
 
 export interface Booking {
   id: string;
-  userId: string;
-  showtimeId: string;
+  _id?: string;
+  userId: string | { id?: string; _id?: string; name: string; email: string };
+  showtimeId: string | PopulatedShowtime;
   seats: string[];
   totalPrice: number;
   status: BookingStatus;
   createdAt: string;
+  user?: { id: string; name: string; email: string };
 }
 
 export interface AuthResponse {
   user: User;
   token: string;
+  message?: string;
 }
 
-export type CreateMoviePayload = Omit<Movie, 'id'> & { id?: string };
-export type UpdateMoviePayload = Partial<Omit<Movie, 'id'>>;
+export interface AdminStatusResponse {
+  hasAdmin: boolean;
+  requiresPasscode: boolean;
+}
+
+export interface AdminSetupPayload {
+  name: string;
+  email: string;
+  password: string;
+  passcode?: string;
+}
+
+export interface CreateRoomPayload {
+  name: string;
+  rows: number;
+  cols: number;
+  vipRows: number[];
+}
 
 export interface CreateShowtimePayload {
   movieId: string;
-  cinemaId: string;
-  room: string;
+  roomId: string;
   startTime: string;
   price: number;
-  bookedSeats?: string[];
+  vipPrice: number;
+  duration?: number;
 }
 
 export interface CreateBookingPayload {
   showtimeId: string;
   seats: string[];
-  totalPrice?: number;
-  userId?: string;
 }
 
 export interface DailyRevenue {

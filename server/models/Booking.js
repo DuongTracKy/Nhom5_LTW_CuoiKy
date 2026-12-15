@@ -39,4 +39,12 @@ bookingSchema.statics.getBookedSeats = async function (showtimeId) {
   return bookings.flatMap((b) => b.seats);
 };
 
+bookingSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.__v;
+    return ret;
+  },
+});
+
 module.exports = mongoose.model('Booking', bookingSchema);

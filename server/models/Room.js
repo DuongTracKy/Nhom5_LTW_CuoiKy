@@ -21,7 +21,7 @@ const roomSchema = new mongoose.Schema({
     max: [30, 'Số ghế mỗi hàng tối đa là 30'],
     validate: { validator: Number.isInteger, message: 'Số ghế mỗi hàng phải là số nguyên' },
   },
-  
+
   vipRows: {
     type: [Number],
     default: [],
@@ -31,6 +31,14 @@ const roomSchema = new mongoose.Schema({
       },
       message: 'vipRows chứa hàng không tồn tại trong phòng',
     },
+  },
+});
+
+roomSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.__v;
+    return ret;
   },
 });
 

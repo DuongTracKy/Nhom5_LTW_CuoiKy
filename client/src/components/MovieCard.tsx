@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 export function MoviePoster({ movie, large = false }: { movie: Movie; large?: boolean }) {
   return (
     <div className={`movie-poster ${movie.poster} ${large ? 'poster-large' : ''}`} role="img" aria-label={`Minh họa phim ${movie.title}`}>
-      <span className="poster-orbit" />
-      <span className="poster-emoji">{movie.emoji}</span>
+      {movie.poster_url && <img className="poster-image" src={movie.poster_url} alt="" />}
+      {!movie.poster_url && <span className="poster-emoji">{movie.emoji}</span>}
       <div className="poster-bottom"><small>CGV DEMO ORIGINAL</small><strong>{movie.title}</strong><em>{movie.tagline}</em></div>
     </div>
   );

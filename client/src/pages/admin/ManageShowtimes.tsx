@@ -3,60 +3,285 @@ import type { FormEvent } from 'react';
 import type { Showtime } from '../../types';
 import AdminNav from '../../components/AdminNav';
 import { useCatalog } from '../../context/CatalogContext';
+import { formatPrice } from '../../utils/booking';
 
-function today(): string { return new Date().toLocaleDateString('en-CA'); }
+function today(): string {
+  return new Date().toLocaleDateString('en-CA');
+}
+
+function toDateInput(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? today() : d.toLocaleDateString('en-CA');
+}
+
+function toTimeInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '19:00';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
 
 export default function ManageShowtimes() {
-  const { movies, cinemas, rooms, showtimes, saveShowtime, deleteShowtime } = useCatalog();
+  const { movies, rooms, showtimes, createShowtime, updateShowtime, deleteShowtime } = useCatalog();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [movieId, setMovieId] = useState('');
-  const [cinemaId, setCinemaId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [date, setDate] = useState(today());
   const [time, setTime] = useState('19:00');
+  const [price, setPrice] = useState('85000');
+  const [vipPrice, setVipPrice] = useState('110000');
   const [error, setError] = useState('');
-  const currentCinema = cinemaId || cinemas[0]?.id || '';
-  const availableRooms = rooms.filter(room => room.cinemaId === currentCinema);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const selectedMovieId = movieId || movies[0]?.id || '';
+  const selectedRoomId = roomId || rooms[0]?.id || '';
 
   function startEdit(item: Showtime) {
-    setEditingId(item.id); setMovieId(item.movieId); setCinemaId(item.cinemaId);
-    setRoomId(item.roomId); setDate(item.date); setTime(item.time); setError('');
+    setEditingId(item.id);
+    setMovieId(item.movieId);
+    setRoomId(item.roomId);
+    setDate(toDateInput(item.startTime));
+    setTime(toTimeInput(item.startTime));
+    setPrice(String(item.price));
+    setVipPrice(String(item.vipPrice));
+    setError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function reset() {
-    setEditingId(null); setMovieId(''); setCinemaId(''); setRoomId('');
-    setDate(today()); setTime('19:00'); setError('');
+    setEditingId(null);
+    setMovieId('');
+    setRoomId('');
+    setDate(today());
+    setTime('19:00');
+    setPrice('85000');
+    setVipPrice('110000');
+    setError('');
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const selectedMovie = movieId || movies[0]?.id;
-    const selectedRoom = availableRooms.find(r => r.id === roomId) ?? availableRooms[0];
-    if (!selectedMovie || !selectedRoom) return setError('Chưa có phim hoặc phòng chiếu để xếp lịch.');
-    if (!date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return setError('Ngày hoặc giờ chiếu không hợp lệ.');
-    if (showtimes.some(item => item.id !== editingId && item.roomId === selectedRoom.id && item.date === date && item.time === time)) return setError('Phòng đã có suất chiếu trùng ngày và giờ này.');
-    saveShowtime({ id: editingId ?? `suat-${Date.now()}`, movieId: selectedMovie, cinemaId: currentCinema,
-      roomId: selectedRoom.id, date, time });
-    reset();
+    const movie = movies.find(m => m.id === selectedMovieId);
+    const room = rooms.find(r => r.id === selectedRoomId);
+    if (!movie || !room) {
+      return setError('Chưa có phim hoặc phòng chiếu để xếp lịch.');
+    }
+    if (!date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      return setError('Ngày hoặc giờ chiếu không hợp lệ.');
+    }
+
+    const parsedPrice = Number(price);
+    const parsedVipPrice = Number(vipPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || !Number.isFinite(parsedVipPrice) || parsedVipPrice < 0) {
+      return setError('Giá vé thường và VIP phải là số không âm.');
+    }
+
+    const startTime = new Date(`${date}T${time}:00`).toISOString();
+    const payload = {
+      movieId: movie.id,
+      roomId: room.id,
+      startTime,
+      price: parsedPrice,
+      vipPrice: parsedVipPrice,
+      duration: movie.duration,
+    };
+
+    try {
+      setSaving(true);
+      setError('');
+      if (editingId) {
+        await updateShowtime(editingId, payload);
+      } else {
+        await createShowtime(payload);
+      }
+      reset();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể lưu suất chiếu.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmDelete(id: string) {
+    try {
+      setDeletingId(id);
+      setError('');
+      await deleteShowtime(id);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa suất chiếu.');
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
     <div className="container page-section">
-      <div className="page-title"><p className="eyebrow">QUẢN TRỊ DEMO</p><h1>Quản lý lịch chiếu</h1><p>Tạo suất chiếu theo phim, rạp, phòng, ngày và giờ.</p></div>
+      <div className="page-title">
+        <p className="eyebrow">QUẢN TRỊ HỆ THỐNG</p>
+        <h1>Quản lý lịch chiếu</h1>
+        <p>Xếp suất chiếu từ danh mục movies.json, tự động cộng 15 phút dọn phòng và chống trùng lịch.</p>
+      </div>
       <AdminNav />
-      <section className="admin-panel"><h2>{editingId ? 'Sửa suất chiếu' : 'Xếp suất chiếu mới'}</h2>
-        <form onSubmit={submit} noValidate><div className="admin-form-grid">
-          <label className="form-label">Phim<select value={movieId || movies[0]?.id || ''} onChange={e => setMovieId(e.target.value)}>{movies.map(movie => <option key={movie.id} value={movie.id}>{movie.title}</option>)}</select></label>
-          <label className="form-label">Rạp<select value={currentCinema} onChange={e => { setCinemaId(e.target.value); setRoomId(''); }}>{cinemas.map(cinema => <option key={cinema.id} value={cinema.id}>{cinema.name}</option>)}</select></label>
-          <label className="form-label">Phòng<select value={availableRooms.find(r => r.id === roomId)?.id || availableRooms[0]?.id || ''} onChange={e => setRoomId(e.target.value)}>{availableRooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
-          <label className="form-label">Ngày chiếu<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-          <label className="form-label">Giờ chiếu<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
-        </div>{error && <p className="form-error">{error}</p>}
-        <div className="admin-actions"><button className="btn btn-primary">{editingId ? 'Lưu lịch chiếu' : 'Thêm suất chiếu'}</button>{editingId && <button className="btn btn-outline" type="button" onClick={reset}>Hủy</button>}</div></form>
+
+      <section className="admin-panel">
+        <h2>{editingId ? 'Sửa suất chiếu' : 'Xếp suất chiếu mới'}</h2>
+        <form onSubmit={submit} noValidate>
+          <div className="admin-form-grid">
+            <label className="form-label">
+              Phim
+              <select value={selectedMovieId} onChange={e => setMovieId(e.target.value)}>
+                {movies.map(movie => (
+                  <option key={movie.id} value={movie.id}>
+                    {movie.title} ({movie.duration}p)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-label">
+              Phòng chiếu
+              <select value={selectedRoomId} onChange={e => setRoomId(e.target.value)}>
+                {rooms.map(room => (
+                  <option key={room.id} value={room.id}>
+                    {room.name} ({room.rows}×{room.cols})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-label">
+              Ngày chiếu
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            </label>
+            <label className="form-label">
+              Giờ bắt đầu
+              <input type="time" value={time} onChange={e => setTime(e.target.value)} />
+            </label>
+            <label className="form-label">
+              Giá vé thường (đ)
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                value={price}
+                onChange={e => setPrice(e.target.value)}
+              />
+            </label>
+            <label className="form-label">
+              Giá vé VIP (đ)
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                value={vipPrice}
+                onChange={e => setVipPrice(e.target.value)}
+              />
+            </label>
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="admin-actions">
+            <button className="btn btn-primary" disabled={saving}>
+              {saving ? 'Đang lưu...' : editingId ? 'Lưu lịch chiếu' : 'Thêm suất chiếu'}
+            </button>
+            {editingId && (
+              <button className="btn btn-outline" type="button" onClick={reset}>
+                Hủy
+              </button>
+            )}
+          </div>
+        </form>
       </section>
-      <section className="admin-panel"><h2>Danh sách suất chiếu đã xếp ({showtimes.length})</h2>
-        {showtimes.length === 0 ? <p>Chưa có suất chiếu riêng. Trang đặt vé sẽ hiển thị khung giờ mẫu từ dữ liệu phim.</p> : <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Phim</th><th>Rạp</th><th>Phòng</th><th>Ngày/giờ</th><th>Thao tác</th></tr></thead><tbody>{showtimes.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).map(item => <tr key={item.id}><td>{movies.find(m => m.id === item.movieId)?.title ?? 'Phim đã xóa'}</td><td>{cinemas.find(c => c.id === item.cinemaId)?.name ?? 'Rạp đã xóa'}</td><td>{rooms.find(r => r.id === item.roomId)?.name ?? 'Phòng đã xóa'}</td><td>{item.date} {item.time}</td><td><div className="admin-actions"><button className="btn btn-small btn-outline" onClick={() => startEdit(item)}>Sửa</button><button className="btn btn-small btn-outline admin-danger" onClick={() => { if (window.confirm('Xóa suất chiếu này?')) deleteShowtime(item.id); }}>Xóa</button></div></td></tr>)}</tbody></table></div>}
+
+      <section className="admin-panel">
+        <h2>Danh sách suất chiếu ({showtimes.length})</h2>
+        {showtimes.length === 0 ? (
+          <p>Chưa có suất chiếu nào được xếp.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Phim</th>
+                  <th>Phòng</th>
+                  <th>Bắt đầu</th>
+                  <th>Kết thúc (+15p)</th>
+                  <th>Giá thường / VIP</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {showtimes.map(item => {
+                  const movieTitle =
+                    movies.find(m => m.id === item.movieId)?.title || `Phim #${item.movieId}`;
+                  const roomName =
+                    item.room?.name ||
+                    rooms.find(r => r.id === item.roomId)?.name ||
+                    'Phòng đã xóa';
+                  return (
+                    <tr key={item.id}>
+                      <td><strong>{movieTitle}</strong></td>
+                      <td>{roomName}</td>
+                      <td>
+                        {new Date(item.startTime).toLocaleString('vi-VN', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })}
+                      </td>
+                      <td>
+                        {new Date(item.endTime).toLocaleTimeString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })}
+                      </td>
+                      <td>
+                        {formatPrice(item.price)} / <strong>{formatPrice(item.vipPrice)}</strong>
+                      </td>
+                      <td>
+                        {confirmDeleteId === item.id ? (
+                          <div className="admin-actions">
+                            <button
+                              className="btn btn-small btn-outline admin-danger"
+                              disabled={deletingId === item.id}
+                              onClick={() => void confirmDelete(item.id)}
+                            >
+                              {deletingId === item.id ? 'Đang xóa...' : 'Xác nhận xóa'}
+                            </button>
+                            <button
+                              className="btn btn-small btn-outline"
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Hủy
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="admin-actions">
+                            <button
+                              className="btn btn-small btn-outline"
+                              onClick={() => startEdit(item)}
+                            >
+                              Sửa
+                            </button>
+                            <button
+                              className="btn btn-small btn-outline admin-danger"
+                              onClick={() => { setError(''); setConfirmDeleteId(item.id); }}
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -19,6 +19,9 @@ const emptyForm: MovieForm = { title: '', genre: '', duration: '100', age: 'P', 
 
 export default function ManageMovies() {
   const { movies, saveMovie, deleteMovie } = useCatalog();
+  const [keyword, setKeyword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const filtered = movies.filter(m => m.title.toLowerCase().includes(keyword.trim().toLowerCase()));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MovieForm>(emptyForm);
   const [error, setError] = useState('');
@@ -37,7 +40,7 @@ export default function ManageMovies() {
     setError('');
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const duration = Number(form.duration);
     const price = Number(form.price);
@@ -49,21 +52,38 @@ export default function ManageMovies() {
     const oldMovie = movies.find(movie => movie.id === editingId);
     const movie: Movie = {
       id: oldMovie?.id ?? `phim-${Date.now()}`,
-      title: form.title.trim(), tagline: oldMovie?.tagline ?? 'Phim mới tại CGV Demo',
+      title: form.title.trim(), tagline: oldMovie?.tagline ?? 'Phim mới tại CGV',
       genre: form.genre.trim(), duration, age: form.age.trim() || 'P',
       release: oldMovie?.release ?? new Date().toISOString().slice(0, 10),
       rating: oldMovie?.rating ?? 8, emoji: oldMovie?.emoji ?? '🎬', poster: oldMovie?.poster ?? 'poster-space',
-      description: form.description.trim() || 'Phim demo dành cho bài tập quản lý phim.',
+      description: form.description.trim() || 'Đang cập nhật',
       director: oldMovie?.director ?? 'Đang cập nhật', actors: oldMovie?.actors ?? 'Đang cập nhật',
       price, showtimes: times
     };
-    saveMovie(movie);
-    cancelEdit();
+    setSaving(true);
+    try {
+      await saveMovie(movie, editingId !== null);
+      cancelEdit();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể lưu phim');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(movie: Movie) {
+    if (!window.confirm('Xóa phim ' + movie.title + '?')) return;
+    try {
+      await deleteMovie(movie.id);
+      if (editingId === movie.id) cancelEdit();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa phim');
+    }
   }
 
   return (
     <div className="container page-section">
-      <div className="page-title"><p className="eyebrow">QUẢN TRỊ DEMO</p><h1>Quản lý phim</h1><p>Thêm, sửa và xóa phim bằng React useState và localStorage.</p></div>
+      <div className="page-title"><p className="eyebrow">QUẢN TRỊ</p><h1>Quản lý phim</h1><p>Giờ chiếu mặc định chỉ dùng để tham khảo. Hãy xếp lịch cho từng phòng ở mục Suất chiếu.</p></div>
       <AdminNav />
       <section className="admin-panel"><h2>{editingId ? 'Sửa thông tin phim' : 'Thêm phim mới'}</h2>
         <form onSubmit={submit} noValidate>
@@ -77,11 +97,12 @@ export default function ManageMovies() {
           </div>
           <label className="form-label">Mô tả phim<textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="admin-actions"><button className="btn btn-primary" type="submit">{editingId ? 'Lưu chỉnh sửa' : 'Thêm phim'}</button>{editingId && <button className="btn btn-outline" type="button" onClick={cancelEdit}>Hủy</button>}</div>
+          <div className="admin-actions"><button className="btn btn-primary" type="submit" disabled={saving}>{editingId ? 'Lưu chỉnh sửa' : 'Thêm phim'}</button>{editingId && <button className="btn btn-outline" type="button" onClick={cancelEdit}>Hủy</button>}</div>
         </form>
       </section>
-      <section className="admin-panel"><h2>Danh sách phim ({movies.length})</h2>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Phim</th><th>Thể loại</th><th>Thời lượng</th><th>Giá vé</th><th>Thao tác</th></tr></thead><tbody>{movies.map(movie => <tr key={movie.id}><td><strong>{movie.title}</strong></td><td>{movie.genre}</td><td>{movie.duration} phút</td><td>{formatPrice(movie.price)}</td><td><div className="admin-actions"><button className="btn btn-outline btn-small" onClick={() => startEdit(movie)}>Sửa</button><button className="btn btn-outline btn-small admin-danger" onClick={() => { if (window.confirm(`Xóa phim ${movie.title}?`)) deleteMovie(movie.id); }}>Xóa</button></div></td></tr>)}</tbody></table></div>
+      <section className="admin-panel"><h2>Danh sách phim ({filtered.length})</h2>
+        <label className="form-label">Tìm phim<input value={keyword} onChange={e => setKeyword(e.target.value)} /></label>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Phim</th><th>Thể loại</th><th>Thời lượng</th><th>Giá vé</th><th>Thao tác</th></tr></thead><tbody>{filtered.map(movie => <tr key={movie.id}><td><strong>{movie.title}</strong></td><td>{movie.genre}</td><td>{movie.duration} phút</td><td>{formatPrice(movie.price)}</td><td><div className="admin-actions"><button className="btn btn-outline btn-small" onClick={() => startEdit(movie)}>Sửa</button><button className="btn btn-outline btn-small admin-danger" onClick={() => void remove(movie)}>Xóa</button></div></td></tr>)}</tbody></table></div>
       </section>
     </div>
   );
