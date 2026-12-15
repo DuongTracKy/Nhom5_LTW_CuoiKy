@@ -1,29 +1,31 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { cinemaDate, timeZone } from '../../utils/cinemaTime';
 import type { Showtime } from '../../types';
 import AdminNav from '../../components/AdminNav';
 import { useCatalog } from '../../context/CatalogContext';
 import { formatPrice } from '../../utils/booking';
 
 function today(): string {
-  return new Date().toLocaleDateString('en-CA');
+  return cinemaDate(new Date());
 }
 
 function toDateInput(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? today() : d.toLocaleDateString('en-CA');
+  return Number.isNaN(d.getTime()) ? today() : cinemaDate(d);
 }
 
 function toTimeInput(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '19:00';
-  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 export default function ManageShowtimes() {
-  const { movies, rooms, showtimes, createShowtime, updateShowtime, deleteShowtime } = useCatalog();
+  const { movies, cinemas, rooms, showtimes, createShowtime, updateShowtime, deleteShowtime } = useCatalog();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [movieId, setMovieId] = useState('');
+  const [cinemaId, setCinemaId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [date, setDate] = useState(today());
   const [time, setTime] = useState('19:00');
@@ -35,11 +37,13 @@ export default function ManageShowtimes() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const selectedMovieId = movieId || movies[0]?.id || '';
-  const selectedRoomId = roomId || rooms[0]?.id || '';
+  const availableRooms = rooms.filter(room => cinemaId && room.cinemaId === cinemaId);
+  const selectedRoomId = availableRooms.find(r => r.id === roomId)?.id || availableRooms[0]?.id || '';
 
   function startEdit(item: Showtime) {
     setEditingId(item.id);
     setMovieId(item.movieId);
+    setCinemaId(rooms.find(r => r.id === item.roomId)?.cinemaId || '');
     setRoomId(item.roomId);
     setDate(toDateInput(item.startTime));
     setTime(toTimeInput(item.startTime));
@@ -53,6 +57,7 @@ export default function ManageShowtimes() {
     setEditingId(null);
     setMovieId('');
     setRoomId('');
+    setCinemaId('');
     setDate(today());
     setTime('19:00');
     setPrice('85000');
@@ -63,7 +68,7 @@ export default function ManageShowtimes() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const movie = movies.find(m => m.id === selectedMovieId);
-    const room = rooms.find(r => r.id === selectedRoomId);
+    const room = availableRooms.find(r => r.id === selectedRoomId);
     if (!movie || !room) {
       return setError('Chưa có phim hoặc phòng chiếu để xếp lịch.');
     }
@@ -77,7 +82,7 @@ export default function ManageShowtimes() {
       return setError('Giá vé thường và VIP phải là số không âm.');
     }
 
-    const startTime = new Date(`${date}T${time}:00`).toISOString();
+    const startTime = new Date(`${date}T${time}:00+07:00`).toISOString();
     const payload = {
       movieId: movie.id,
       roomId: room.id,
@@ -121,7 +126,7 @@ export default function ManageShowtimes() {
       <div className="page-title">
         <p className="eyebrow">QUẢN TRỊ HỆ THỐNG</p>
         <h1>Quản lý lịch chiếu</h1>
-        <p>Xếp suất chiếu từ danh mục movies.json, tự động cộng 15 phút dọn phòng và chống trùng lịch.</p>
+        <p>Xếp suất chiếu theo rạp và phòng, tự động cộng 15 phút dọn phòng và chống trùng lịch.</p>
       </div>
       <AdminNav />
 
@@ -129,6 +134,12 @@ export default function ManageShowtimes() {
         <h2>{editingId ? 'Sửa suất chiếu' : 'Xếp suất chiếu mới'}</h2>
         <form onSubmit={submit} noValidate>
           <div className="admin-form-grid">
+            <label className="form-label">Rạp chiếu
+              <select value={cinemaId} onChange={e => { setCinemaId(e.target.value); setRoomId(''); }}>
+                <option value="">Chọn rạp</option>
+                {cinemas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
             <label className="form-label">
               Phim
               <select value={selectedMovieId} onChange={e => setMovieId(e.target.value)}>
@@ -142,7 +153,7 @@ export default function ManageShowtimes() {
             <label className="form-label">
               Phòng chiếu
               <select value={selectedRoomId} onChange={e => setRoomId(e.target.value)}>
-                {rooms.map(room => (
+                {availableRooms.map(room => (
                   <option key={room.id} value={room.id}>
                     {room.name} ({room.rows}×{room.cols})
                   </option>
@@ -220,9 +231,9 @@ export default function ManageShowtimes() {
                   return (
                     <tr key={item.id}>
                       <td><strong>{movieTitle}</strong></td>
-                      <td>{roomName}</td>
+                      <td>{cinemas.find(c => c.id === item.room?.cinemaId)?.name || 'Chưa gán rạp'} · {roomName}</td>
                       <td>
-                        {new Date(item.startTime).toLocaleString('vi-VN', {
+                        {new Date(item.startTime).toLocaleString('vi-VN', { timeZone,
                           day: '2-digit',
                           month: '2-digit',
                           hour: '2-digit',
@@ -231,7 +242,7 @@ export default function ManageShowtimes() {
                         })}
                       </td>
                       <td>
-                        {new Date(item.endTime).toLocaleTimeString('vi-VN', {
+                        {new Date(item.endTime).toLocaleTimeString('vi-VN', { timeZone,
                           hour: '2-digit',
                           minute: '2-digit',
                           hour12: false,

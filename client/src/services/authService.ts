@@ -4,7 +4,7 @@ import type {
   AuthResponse,
   User,
 } from '../types/index';
-import { api, getAuthToken, setAuthToken } from './api';
+import { ApiError, api, getAuthToken, setAuthToken } from './api';
 
 function normalizeUser(raw: User): User {
   return {
@@ -75,8 +75,9 @@ export async function getCurrentUser(): Promise<User | null> {
   try {
     const user = await api.get<User>('/auth/me');
     return normalizeUser(user);
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return null;
+    throw err;
   }
 }
 

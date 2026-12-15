@@ -28,6 +28,8 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [restoring, setRestoring] = useState(Boolean(getAuthToken()));
   const [ticketError, setTicketError] = useState('');
   const [myTickets, setMyTickets] = useState<Booking[]>([]);
@@ -45,19 +47,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshTickets = useCallback(async () => {
     if (!user) {
+      setTicketsLoading(false);
+      setTicketError('');
       setMyTickets([]);
       return;
     }
+    const session = getAuthToken();
     try {
       setTicketError('');
       setTicketsLoading(true);
-      const session = getAuthToken();
       const list = await bookingService.getMyBookings();
       if (session === getAuthToken()) setMyTickets(list);
     } catch {
-      setTicketError('Không tải được danh sách vé. Hãy thử tải lại trước khi đặt thêm vé.');
+      if (session === getAuthToken()) setTicketError('Không tải được danh sách vé. Hãy thử tải lại trước khi đặt thêm vé.');
     } finally {
-      setTicketsLoading(false);
+      if (session === getAuthToken()) setTicketsLoading(false);
     }
   }, [user]);
 
@@ -72,16 +76,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     if (getAuthToken()) {
+      setRestoreError(false);
       void authService.getCurrentUser().then(current => {
         if (active) {
           setUser(current);
           setRestoring(false);
         }
+      }).catch(() => {
+        if (active) setRestoreError(true);
       });
+    } else {
+      setRestoring(false);
     }
     void refreshAdminStatus();
     return () => { active = false; };
-  }, [refreshAdminStatus]);
+  }, [refreshAdminStatus, attempt]);
 
   useEffect(() => {
     void refreshTickets();
@@ -89,18 +98,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   async function login(email: string, password: string): Promise<User> {
     const res = await authService.login(email, password);
+    setMyTickets([]);
     setUser(res.user);
     return res.user;
   }
 
   async function register(name: string, email: string, password: string): Promise<User> {
     const res = await authService.register(name, email, password);
+    setMyTickets([]);
     setUser(res.user);
     return res.user;
   }
 
   async function setupAdmin(payload: AdminSetupPayload): Promise<User> {
     const res = await authService.setupFirstAdmin(payload);
+    setMyTickets([]);
     setUser(res.user);
     await refreshAdminStatus();
     return res.user;
@@ -112,6 +124,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMyTickets([]);
   }
 
+  if (restoreError && restoring) return (
+    <div className="status-panel" role="alert">
+      <p>Chưa thể kết nối để kiểm tra phiên đăng nhập.</p>
+      <button className="btn btn-outline" onClick={() => setAttempt(n => n + 1)}>Thử lại</button>
+    </div>
+  );
   if (restoring) return <p role="status">Đang kiểm tra phiên đăng nhập…</p>;
 
   return (

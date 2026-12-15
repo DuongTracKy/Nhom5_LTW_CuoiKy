@@ -61,6 +61,18 @@ export default function Dashboard() {
             </article>
           </div>
 
+          {!!stats?.revenueByDate.length && (
+            <details className="admin-panel">
+              <summary>Doanh thu theo ngày (giờ Việt Nam)</summary>
+              <table className="admin-table">
+                <thead><tr><th>Ngày</th><th>Vé</th><th>Doanh thu</th></tr></thead>
+                <tbody>{stats.revenueByDate.map(day => (
+                  <tr key={day.date}><td>{day.date.split('-').reverse().join('/')}</td>
+                    <td>{day.tickets}</td><td>{formatPrice(day.revenue)}</td></tr>
+                ))}</tbody>
+              </table>
+            </details>
+          )}
           <section className="admin-panel">
             <h2>Doanh thu theo phim</h2>
             {!stats?.revenueByMovie.length ? (

@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
 
 const roomSchema = new mongoose.Schema({
+  // Legacy rooms may have no cinema until an administrator assigns one.
+  cinemaId: { type: String, ref: 'Cinema' },
   name: {
     type: String,
     required: [true, 'Vui lòng nhập tên phòng'],
     trim: true,
-    unique: true,
   },
   rows: {
     type: Number,
@@ -33,6 +34,8 @@ const roomSchema = new mongoose.Schema({
     },
   },
 });
+
+roomSchema.index({ cinemaId: 1, name: 1 }, { unique: true });
 
 roomSchema.set('toJSON', {
   virtuals: true,

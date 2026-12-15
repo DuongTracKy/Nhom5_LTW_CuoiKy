@@ -7,19 +7,6 @@ import type {
 } from '../types/index';
 import { ApiError, api } from './api';
 
-async function fetchStaticJson<T>(relativePath: string): Promise<T> {
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const response = await fetch(`${baseUrl}${relativePath}`);
-  if (!response.ok) {
-    throw new ApiError(
-      `Không thể tải dữ liệu tĩnh ${relativePath}.`,
-      response.status,
-      'STATIC_LOAD_ERROR'
-    );
-  }
-  return (await response.json()) as T;
-}
-
 function normalizeShowtime(raw: Showtime): Showtime {
   const rawRoomId =
     raw.roomId && typeof raw.roomId === 'object'
@@ -33,6 +20,7 @@ function normalizeShowtime(raw: Showtime): Showtime {
         id: raw.room.id || raw.room._id || rawRoomId,
         _id: raw.room._id || raw.room.id || rawRoomId,
         name: raw.room.name,
+        cinemaId: raw.room.cinemaId,
         rows: Number(raw.room.rows),
         cols: Number(raw.room.cols),
         vipRows: Array.isArray(raw.room.vipRows) ? raw.room.vipRows.map(Number) : [],
@@ -67,7 +55,12 @@ export async function deleteMovie(id: string): Promise<void> {
 }
 
 export async function getCinemas(): Promise<Cinema[]> {
-  return fetchStaticJson<Cinema[]>('data/cinemas.json');
+  return api.get<Cinema[]>('/cinemas');
+}
+
+export function saveCinema(cinema: Cinema): Promise<Cinema> {
+  return cinema.id ? api.put<Cinema>('/cinemas/' + encodeURIComponent(cinema.id), cinema)
+    : api.post<Cinema>('/cinemas', cinema);
 }
 
 export async function getMovieById(id: string): Promise<Movie> {
@@ -82,9 +75,11 @@ export async function getMovieById(id: string): Promise<Movie> {
 export async function getShowtimes(params?: {
   movieId?: string;
   date?: string;
+  cinemaId?: string;
 }): Promise<Showtime[]> {
   const query = new URLSearchParams();
   if (params?.movieId) query.set('movieId', params.movieId);
+  if (params?.cinemaId) query.set('cinemaId', params.cinemaId);
   if (params?.date) query.set('date', params.date);
   const qs = query.toString();
   const list = await api.get<Showtime[]>(`/showtimes${qs ? `?${qs}` : ''}`);
@@ -95,17 +90,19 @@ export async function getShowtimesByMovie(movieId: string): Promise<Showtime[]> 
   return getShowtimes({ movieId });
 }
 
-export async function getShowtimeDetail(id: string): Promise<ShowtimeDetailResponse> {
-  const res = await api.get<ShowtimeDetailResponse>(`/showtimes/${id}`);
-  if (!res.room || !Array.isArray(res.bookedSeats)) {
+export async function getShowtimeDetail(id: string, signal?: AbortSignal): Promise<ShowtimeDetailResponse> {
+  const res = await api.get<ShowtimeDetailResponse>('/showtimes/' + encodeURIComponent(id), { signal });
+  if (!res.version || !res.room || !Array.isArray(res.bookedSeats)) {
     throw new ApiError('Không thể xác nhận sơ đồ ghế', 502);
   }
   return {
+    version: res.version,
     showtime: normalizeShowtime(res.showtime),
     room: {
       id: res.room.id || res.room._id || '',
       _id: res.room._id || res.room.id,
       name: res.room.name,
+      cinemaId: res.room.cinemaId,
       rows: Number(res.room.rows),
       cols: Number(res.room.cols),
       vipRows: Array.isArray(res.room.vipRows) ? res.room.vipRows.map(Number) : [],

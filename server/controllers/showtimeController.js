@@ -3,14 +3,20 @@ const Showtime = require('../models/Showtime');
 const Room = require('../models/Room');
 const Booking = require('../models/Booking');
 
+const Cinema = require('../models/Cinema');
 const Movie = require('../models/Movie');
+const { guard, slotKey, roomKey, movieKey } = require('../services/writeGuard');
+const bookingVersion = require('../services/bookingVersion');
 const CLEANUP_MINUTES = 15;
 
 const getShowtimes = async (req, res, next) => {
   try {
-    const { movieId, date } = req.query;
+    const { movieId, date, cinemaId } = req.query;
 
     const filter = {};
+    if (typeof cinemaId === 'string' && cinemaId.trim()) {
+      filter.roomId = { $in: await Room.find({ cinemaId: cinemaId.trim() }).distinct('_id') };
+    }
     if (typeof movieId === 'string' && movieId.trim()) {
       filter.movieId = movieId.trim();
     }
@@ -30,7 +36,7 @@ const getShowtimes = async (req, res, next) => {
     for (const b of paidBookings) {
       const key = b.showtimeId.toString();
       const existing = seatsByShowtime.get(key) || [];
-      existing.push(...b.seats);
+      existing.push(...b.seats.map(Booking.canonicalSeat));
       seatsByShowtime.set(key, existing);
     }
 
@@ -65,9 +71,10 @@ const getShowtimeById = async (req, res, next) => {
     }
 
     const room = await Room.findById(showtime.roomId);
+    if (!room) return res.status(404).json({ message: 'Phòng chiếu không còn tồn tại' });
     const bookedSeats = await Booking.getBookedSeats(id);
 
-    res.status(200).json({ showtime, room, bookedSeats });
+    res.status(200).json({ showtime, room, bookedSeats, version: bookingVersion(showtime, room) });
   } catch (err) {
     next(err);
   }
@@ -78,16 +85,17 @@ const createShowtime = async (req, res, next) => {
     const { movieId, roomId, startTime } = req.body;
     const price = Number(req.body.price);
     const vipPrice = req.body.vipPrice !== undefined ? Number(req.body.vipPrice) : price;
-    const duration = Number(req.body.duration ?? 120);
-    if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
-      return res.status(400).json({ message: 'Thời lượng phim không hợp lệ' });
-    }
 
     if (typeof movieId !== 'string' || !movieId.trim() || typeof roomId !== 'string' || !roomId.trim()) {
       return res.status(400).json({ message: 'movieId hoặc roomId không hợp lệ' });
     }
-    if (!(await Movie.lookup(movieId.trim()))) {
+    const movie = await Movie.lookup(movieId.trim());
+    if (!movie) {
       return res.status(404).json({ message: 'Không tìm thấy phim' });
+    }
+    const duration = Number(movie.duration);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
+      return res.status(400).json({ message: 'Thời lượng phim không hợp lệ' });
     }
     const start = new Date(startTime);
     if (!startTime || Number.isNaN(start.getTime())) {
@@ -108,6 +116,9 @@ const createShowtime = async (req, res, next) => {
       return res.status(404).json({ message: 'Không tìm thấy phòng chiếu' });
     }
 
+    if (!room.cinemaId || !(await Cinema.exists({ _id: room.cinemaId }))) {
+      return res.status(400).json({ message: 'Cần gán rạp cho phòng trước khi xếp lịch' });
+    }
     const overlap = await Showtime.findOne({
       roomId,
       startTime: { $lt: end },
@@ -137,16 +148,17 @@ const updateShowtime = async (req, res, next) => {
     const { movieId, roomId, startTime } = req.body;
     const price = Number(req.body.price);
     const vipPrice = req.body.vipPrice !== undefined ? Number(req.body.vipPrice) : price;
-    const duration = Number(req.body.duration ?? 120);
-    if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
-      return res.status(400).json({ message: 'Thời lượng phim không hợp lệ' });
-    }
 
     if (typeof movieId !== 'string' || !movieId.trim() || typeof roomId !== 'string' || !roomId.trim()) {
       return res.status(400).json({ message: 'movieId hoặc roomId không hợp lệ' });
     }
-    if (!(await Movie.lookup(movieId.trim()))) {
+    const movie = await Movie.lookup(movieId.trim());
+    if (!movie) {
       return res.status(404).json({ message: 'Không tìm thấy phim' });
+    }
+    const duration = Number(movie.duration);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
+      return res.status(400).json({ message: 'Thời lượng phim không hợp lệ' });
     }
     const start = new Date(startTime);
     if (!startTime || Number.isNaN(start.getTime())) {
@@ -177,6 +189,9 @@ const updateShowtime = async (req, res, next) => {
       return res.status(404).json({ message: 'Không tìm thấy phòng chiếu' });
     }
 
+    if (!room.cinemaId || !(await Cinema.exists({ _id: room.cinemaId }))) {
+      return res.status(400).json({ message: 'Cần gán rạp cho phòng trước khi xếp lịch' });
+    }
     const overlap = await Showtime.findOne({
       _id: { $ne: id },
       roomId,
@@ -226,7 +241,9 @@ const deleteShowtime = async (req, res, next) => {
 module.exports = {
   getShowtimes,
   getShowtimeById,
-  createShowtime,
-  updateShowtime,
-  deleteShowtime,
+  createShowtime: guard(req => [roomKey(req.body.roomId), movieKey(req.body.movieId)], createShowtime),
+  updateShowtime: guard(req => [
+    slotKey(req.params.id), roomKey(req.body.roomId), movieKey(req.body.movieId),
+  ], updateShowtime),
+  deleteShowtime: guard(req => [slotKey(req.params.id)], deleteShowtime),
 };

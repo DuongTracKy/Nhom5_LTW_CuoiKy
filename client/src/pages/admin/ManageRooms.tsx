@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import CinemaEditor from '../../components/CinemaEditor';
 import type { Room } from '../../types';
 import AdminNav from '../../components/AdminNav';
 import { useCatalog } from '../../context/CatalogContext';
@@ -7,7 +8,8 @@ import { useCatalog } from '../../context/CatalogContext';
 const ROW_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 export default function ManageRooms() {
-  const { rooms, createRoom, updateRoom, deleteRoom } = useCatalog();
+  const [cinemaId, setCinemaId] = useState('');
+  const { cinemas, rooms, createRoom, updateRoom, deleteRoom } = useCatalog();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [rows, setRows] = useState('6');
@@ -22,6 +24,7 @@ export default function ManageRooms() {
 
   function startEdit(room: Room) {
     setEditingId(room.id);
+    setCinemaId(room.cinemaId || '');
     setName(room.name);
     setRows(String(room.rows));
     setCols(String(room.cols));
@@ -32,6 +35,7 @@ export default function ManageRooms() {
 
   function reset() {
     setEditingId(null);
+    setCinemaId('');
     setName('');
     setRows('6');
     setCols('10');
@@ -55,6 +59,7 @@ export default function ManageRooms() {
     event.preventDefault();
     const parsedRows = Number(rows);
     const parsedCols = Number(cols);
+    if (!cinemaId) return setError('Vui lòng chọn rạp.');
     if (!name.trim()) return setError('Vui lòng nhập tên phòng.');
     if (!Number.isInteger(parsedRows) || parsedRows < 1 || parsedRows > 26) {
       return setError('Số hàng phải là số nguyên từ 1 đến 26.');
@@ -64,6 +69,7 @@ export default function ManageRooms() {
     }
 
     const payload = {
+      cinemaId,
       name: name.trim(),
       rows: parsedRows,
       cols: parsedCols,
@@ -107,11 +113,18 @@ export default function ManageRooms() {
         <p>Cấu hình ma trận hàng ghế, số ghế mỗi hàng và các hàng VIP cho từng phòng.</p>
       </div>
       <AdminNav />
+      <CinemaEditor />
 
       <section className="admin-panel">
         <h2>{editingId ? 'Sửa phòng chiếu' : 'Thêm phòng chiếu'}</h2>
         <form onSubmit={submit} noValidate>
           <div className="admin-form-grid">
+            <label className="form-label">Rạp chiếu
+              <select value={cinemaId} onChange={e => setCinemaId(e.target.value)}>
+                <option value="">Chọn rạp</option>
+                {cinemas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
             <label className="form-label">
               Tên phòng
               <input
@@ -181,7 +194,7 @@ export default function ManageRooms() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Phòng</th>
+                <th>Rạp</th><th>Phòng</th>
                 <th>Ma trận</th>
                 <th>Tổng ghế</th>
                 <th>Hàng VIP</th>
@@ -191,6 +204,7 @@ export default function ManageRooms() {
             <tbody>
               {rooms.map(room => (
                 <tr key={room.id}>
+                  <td>{cinemas.find(c => c.id === room.cinemaId)?.name || 'Chưa gán rạp'}</td>
                   <td><strong>{room.name}</strong></td>
                   <td>{room.rows} hàng × {room.cols} ghế</td>
                   <td>{room.rows * room.cols} ghế</td>

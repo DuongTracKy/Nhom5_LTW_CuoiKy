@@ -23,6 +23,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+app.use('/api/cinemas', require('./routes/cinemaRoutes'));
 app.use('/api/movies', require('./routes/movieRoutes'));
 app.use('/api/auth', authRoutes);
 app.use('/api/rooms', roomRoutes);

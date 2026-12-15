@@ -3,6 +3,11 @@ const Booking = require('../models/Booking');
 const Showtime = require('../models/Showtime');
 const Room = require('../models/Room');
 
+const Cinema = require('../models/Cinema');
+const Movie = require('../models/Movie');
+const { guard, slotKey, roomKey } = require('../services/writeGuard');
+
+const bookingVersion = require('../services/bookingVersion');
 const MAX_SEATS = 8;
 const CANCEL_LIMIT_MS = 2 * 60 * 60 * 1000;
 
@@ -12,13 +17,23 @@ const parseSeat = (seat) => {
   return { rowIndex: match[1].charCodeAt(0) - 65, col: Number(match[2]) };
 };
 
-const createBooking = async (req, res, next) => {
-  try {
-    const { showtimeId, seats } = req.body;
+const createBooking = guard(req => [slotKey(req.body.showtimeId)], async (req, res, next) => {
+  const { showtimeId } = req.body;
+  if (typeof showtimeId !== 'string' || !mongoose.isValidObjectId(showtimeId)) {
+    return res.status(400).json({ message: 'showtimeId không hợp lệ' });
+  }
+  const slot = await Showtime.findById(showtimeId).select('roomId');
+  if (!slot) return res.status(404).json({ message: 'Không tìm thấy suất chiếu' });
+  return guard(() => [roomKey(slot.roomId)], bookInRoom)(req, res, next);
+});
 
-    if (typeof showtimeId !== 'string' || !showtimeId.trim()) {
-      return res.status(400).json({ message: 'showtimeId không hợp lệ' });
+const bookInRoom = async (req, res, next) => {
+  try {
+    const { showtimeId, seats, phone } = req.body;
+    if (typeof phone !== 'string' || !/^0\d{9}$/.test(phone.trim())) {
+      return res.status(400).json({ message: 'Số điện thoại phải có 10 chữ số và bắt đầu bằng 0' });
     }
+
     if (!Array.isArray(seats) || seats.length === 0) {
       return res.status(400).json({ message: 'Vui lòng chọn ít nhất 1 ghế' });
     }
@@ -29,10 +44,6 @@ const createBooking = async (req, res, next) => {
     const seatList = [...new Set(seats.map((s) => String(s).trim().toUpperCase()))];
     if (seatList.length > MAX_SEATS) {
       return res.status(400).json({ message: `Chỉ được đặt tối đa ${MAX_SEATS} ghế mỗi lần` });
-    }
-
-    if (!mongoose.isValidObjectId(showtimeId)) {
-      return res.status(400).json({ message: 'showtimeId không hợp lệ' });
     }
 
     const showtime = await Showtime.findById(showtimeId);
@@ -46,6 +57,16 @@ const createBooking = async (req, res, next) => {
     if (!room) {
       return res.status(404).json({ message: 'Không tìm thấy phòng chiếu' });
     }
+
+    const cinema = room.cinemaId && await Cinema.findById(room.cinemaId);
+    if (!cinema || !Number.isInteger(room.rows) || !Number.isInteger(room.cols)) {
+      return res.status(409).json({ message: 'Phòng chưa có rạp hoặc sơ đồ ghế hợp lệ' });
+    }
+    if (req.body.version !== undefined && req.body.version !== bookingVersion(showtime, room)) {
+      return res.status(409).json({ message: 'Suất chiếu hoặc giá đã đổi. Hãy kiểm tra lại trước khi đặt.' });
+    }
+    const movie = await Movie.lookup(String(showtime.movieId));
+    if (!movie) return res.status(409).json({ message: 'Phim không còn trong danh mục' });
 
     let totalPrice = 0;
     const invalidSeats = [];
@@ -76,6 +97,12 @@ const createBooking = async (req, res, next) => {
       const booking = await Booking.create({
         userId: req.user.id,
         showtimeId,
+        phone: phone.trim(),
+        snapshot: {
+          cinemaId: cinema.id, cinemaName: cinema.name, roomName: room.name,
+          movieId: showtime.movieId, movieTitle: movie.title, startTime: showtime.startTime,
+          name: req.user.name, email: req.user.email,
+        },
         seats: seatList,
         totalPrice,
       });
@@ -102,7 +129,7 @@ const getMyTickets = async (req, res, next) => {
     const bookings = await Booking.find({ userId: req.user.id })
       .populate({
         path: 'showtimeId',
-        populate: { path: 'roomId', select: 'name' },
+        populate: { path: 'roomId', select: 'name cinemaId' },
       })
       .sort({ createdAt: -1 });
 
@@ -114,11 +141,11 @@ const getMyTickets = async (req, res, next) => {
 
 const getAllBookings = async (req, res, next) => {
   try {
-    const bookings = await Booking.find()
+    const bookings = await Booking.find().select('-phone -snapshot.email')
       .populate('userId', 'name email')
       .populate({
         path: 'showtimeId',
-        populate: { path: 'roomId', select: 'name' },
+        populate: { path: 'roomId', select: 'name cinemaId' },
       })
       .sort({ createdAt: -1 })
       .limit(50);
@@ -131,48 +158,43 @@ const getAllBookings = async (req, res, next) => {
 
 const getRevenueStats = async (req, res, next) => {
   try {
-    const docs = await Booking.find({ status: 'paid' }).populate('showtimeId', 'movieId');
-    const activeBookings = docs.map((d) => ({
-      seats: d.seats,
-      totalPrice: d.totalPrice,
-      createdAt: d.createdAt ? d.createdAt.toISOString() : new Date().toISOString(),
-      movieId: d.showtimeId && typeof d.showtimeId === 'object' ? d.showtimeId.movieId : 'unknown',
-    }));
-
-    let totalRevenue = 0;
-    let totalTickets = 0;
-    const dailyMap = new Map();
-    const movieMap = new Map();
-
-    for (const booking of activeBookings) {
-      const count = Array.isArray(booking.seats) ? booking.seats.length : 0;
-      totalRevenue += booking.totalPrice;
-      totalTickets += count;
-
-      const dateKey = String(booking.createdAt).slice(0, 10);
-      const dayEntry = dailyMap.get(dateKey) || { date: dateKey, revenue: 0, tickets: 0 };
-      dayEntry.revenue += booking.totalPrice;
-      dayEntry.tickets += count;
-      dailyMap.set(dateKey, dayEntry);
-
-      const movieId = booking.movieId || 'unknown';
-      const movieEntry = movieMap.get(movieId) || {
-        movieId,
-        title: movieId,
-        revenue: 0,
-        tickets: 0,
-      };
-      movieEntry.revenue += booking.totalPrice;
-      movieEntry.tickets += count;
-      movieMap.set(movieId, movieEntry);
-    }
-
+    const totals = {
+      revenue: { $sum: '$totalPrice' },
+      tickets: { $sum: { $size: { $ifNull: ['$seats', []] } } },
+    };
+    const [stats] = await Booking.aggregate([
+      { $match: { status: 'paid' } },
+      { $facet: {
+        summary: [{ $group: { _id: null, ...totals, count: { $sum: 1 } } }],
+        revenueByDate: [
+          { $group: {
+            _id: { $dateToString: {
+              date: { $ifNull: ['$createdAt', { $toDate: '$_id' }] },
+              format: '%Y-%m-%d', timezone: 'Asia/Ho_Chi_Minh',
+            } },
+            ...totals,
+          } },
+          { $sort: { _id: 1 } },
+          { $project: { _id: 0, date: '$_id', revenue: 1, tickets: 1 } },
+        ],
+        revenueByMovie: [
+          { $lookup: { from: Showtime.collection.name, localField: 'showtimeId', foreignField: '_id', as: 'slot' } },
+          { $group: {
+            _id: { $ifNull: ['$snapshot.movieId', { $arrayElemAt: ['$slot.movieId', 0] }, 'unknown'] },
+            ...totals,
+          } },
+          { $sort: { revenue: -1 } },
+          { $project: { _id: 0, movieId: '$_id', title: '$_id', revenue: 1, tickets: 1 } },
+        ],
+      } },
+    ]);
+    const summary = stats.summary[0];
     res.status(200).json({
-      totalRevenue,
-      totalBookings: activeBookings.length,
-      totalTickets,
-      revenueByDate: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
-      revenueByMovie: Array.from(movieMap.values()).sort((a, b) => b.revenue - a.revenue),
+      totalRevenue: summary?.revenue ?? 0,
+      totalBookings: summary?.count ?? 0,
+      totalTickets: summary?.tickets ?? 0,
+      revenueByDate: stats.revenueByDate,
+      revenueByMovie: stats.revenueByMovie,
     });
   } catch (err) {
     next(err);
@@ -209,10 +231,14 @@ const cancelBooking = async (req, res, next) => {
         .json({ message: 'Chỉ được hủy vé trước giờ chiếu ít nhất 2 tiếng' });
     }
 
-    booking.status = 'cancelled';
-    await booking.save();
+    const cancelled = await Booking.findOneAndUpdate(
+      { _id: id, userId: req.user.id, status: 'paid' },
+      { $set: { status: 'cancelled' } },
+      { new: true }
+    );
+    if (!cancelled) return res.status(409).json({ message: 'Vé đã được xử lý' });
 
-    res.status(200).json({ message: 'Hủy vé thành công', booking });
+    res.status(200).json({ message: 'Hủy vé thành công', booking: cancelled });
   } catch (err) {
     next(err);
   }

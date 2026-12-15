@@ -86,8 +86,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const { body, headers: customHeaders, ...rest } = options;
   const headers = new Headers(customHeaders);
 
-  if (inMemoryAuthToken) {
-    headers.set('Authorization', `Bearer ${inMemoryAuthToken}`);
+  const session = inMemoryAuthToken;
+  if (session) {
+    headers.set('Authorization', `Bearer ${session}`);
   }
 
   let serializedBody: BodyInit | undefined;
@@ -123,8 +124,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!response.ok) {
     if (response.status === 401) {
-      setAuthToken(null);
-      if (unauthorizedHandler) unauthorizedHandler();
+      if (session && session === inMemoryAuthToken) {
+        setAuthToken(null);
+        if (unauthorizedHandler) unauthorizedHandler();
+      }
       throw new ApiError(
         extractErrorMessage(
           payload,

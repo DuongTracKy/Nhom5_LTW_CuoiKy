@@ -11,12 +11,13 @@ import { ApiError } from '../services/api';
 import * as bookingService from '../services/bookingService';
 import * as movieService from '../services/movieService';
 import type { Room, Showtime } from '../types';
-import { formatPrice } from '../utils/booking';
+import { cinemaDate, timeZone } from '../utils/cinemaTime';
+import { formatPrice, isValidPhone } from '../utils/booking';
 
 function formatShowtimeOption(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('vi-VN', {
+  return d.toLocaleString('vi-VN', { timeZone,
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -35,24 +36,27 @@ export default function Booking() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, refreshTickets } = useApp();
-  const { movies, showtimes, rooms, loading, error, retry } = useCatalog();
+  const { movies, showtimes, rooms, cinemas, loading, error, retry } = useCatalog();
   const navigate = useNavigate();
 
-  const movieShowtimes = useMemo(
+  const [phone, setPhone] = useState('');
+  const upcoming = useMemo(
     () =>
       showtimes
-        .filter(st => st.movieId === id && new Date(st.startTime).getTime() > Date.now())
+        .filter(st => st.movieId === id && cinemas.some(c => c.id === st.room?.cinemaId) && new Date(st.startTime).getTime() > Date.now())
         .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()),
-    [showtimes, id]
+    [showtimes, cinemas, id]
   );
 
   const queryShowtimeId = searchParams.get('showtimeId') || '';
-  const selectedShowtimeId = useMemo(() => {
-    if (queryShowtimeId && movieShowtimes.some(st => st.id === queryShowtimeId)) {
-      return queryShowtimeId;
-    }
-    return movieShowtimes[0]?.id || '';
-  }, [queryShowtimeId, movieShowtimes]);
+  const requested = upcoming.find(st => st.id === queryShowtimeId);
+  const cinemaId = requested?.room?.cinemaId || searchParams.get('cinemaId') || upcoming[0]?.room?.cinemaId || '';
+  const cinema = cinemas.find(c => c.id === cinemaId);
+  const inCinema = upcoming.filter(st => st.room?.cinemaId === cinemaId);
+  const dates = [...new Set(inCinema.map(st => cinemaDate(st.startTime)))];
+  const date = requested ? cinemaDate(requested.startTime) : searchParams.get('date') || dates[0] || '';
+  const movieShowtimes = inCinema.filter(st => cinemaDate(st.startTime) === date);
+  const selectedShowtimeId = requested?.id || movieShowtimes[0]?.id || '';
 
   const [detailShowtime, setDetailShowtime] = useState<Showtime | null>(null);
   const [detailRoom, setDetailRoom] = useState<Room | null>(null);
@@ -66,10 +70,18 @@ export default function Booking() {
   const [timerKey, setTimerKey] = useState(0);
   const [expired, setExpired] = useState(false);
 
+  const version = useRef('');
   const requestId = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  const chosen = useRef<string[]>([]);
+  chosen.current = seats;
   const loadShowtimeDetail = useCallback(async (stId: string, silent = false) => {
+    if (silent && pending.current) return;
+    pending.current?.abort();
     const current = ++requestId.current;
     if (!stId) {
+      setDetailError('');
+      setDetailLoading(false);
       setDetailShowtime(null);
       setDetailRoom(null);
       setBookedSeats([]);
@@ -77,9 +89,21 @@ export default function Booking() {
     }
     try {
       if (!silent) setDetailLoading(true);
-      const detail = await movieService.getShowtimeDetail(stId);
+      pending.current = new AbortController();
+      const detail = await movieService.getShowtimeDetail(stId, pending.current.signal);
       if (requestId.current !== current) return;
+      if (detail.room.cinemaId !== cinemaId || detail.showtime.movieId !== id ||
+          cinemaDate(detail.showtime.startTime) !== date) {
+        throw new Error('Suất chiếu đã thay đổi. Hãy tải lại danh sách suất.');
+      }
       setDetailError('');
+      if (version.current && version.current !== detail.version) {
+        setSeats([]);
+        setErrorText('Suất chiếu hoặc giá đã thay đổi. Vui lòng chọn lại ghế.');
+      }
+      version.current = detail.version;
+      const conflicts = chosen.current.filter(seat => detail.bookedSeats.includes(seat));
+      if (conflicts.length) setErrorText('Ghế đã có người đặt: ' + conflicts.join(', '));
       setSeats(prev => prev.filter(seat => !detail.bookedSeats.includes(seat)));
       setDetailShowtime(detail.showtime);
       setDetailRoom(detail.room);
@@ -88,15 +112,19 @@ export default function Booking() {
       if (requestId.current !== current) return;
       setDetailError(err instanceof Error ? err.message : 'Không thể tải sơ đồ ghế suất chiếu.');
     } finally {
-      if (requestId.current === current) setDetailLoading(false);
+      if (requestId.current === current) {
+        pending.current = null;
+        setDetailLoading(false);
+      }
     }
-  }, []);
+  }, [cinemaId, date, id]);
 
   useEffect(() => {
     setSeats([]);
     setErrorText('');
     setExpired(false);
     setTimerKey(n => n + 1);
+    version.current = '';
     setDetailShowtime(null);
     setDetailRoom(null);
     setBookedSeats([]);
@@ -109,6 +137,8 @@ export default function Booking() {
     window.addEventListener('focus', refresh);
     return () => {
       ++requestId.current;
+      pending.current?.abort();
+      pending.current = null;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
@@ -170,6 +200,7 @@ export default function Booking() {
     if (submitting || detailLoading || detailError || detailShowtime?.id !== selectedShowtimeId) return;
     if (!activeShowtime) return setErrorText('Hiện chưa có suất chiếu khả dụng để đặt.');
     if (expired) return setErrorText('Đã hết thời gian chọn ghế. Hãy bắt đầu lại.');
+    if (!isValidPhone(phone)) return setErrorText('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.');
     if (seats.length === 0) return setErrorText('Hãy chọn ít nhất một ghế.');
 
     try {
@@ -177,6 +208,8 @@ export default function Booking() {
       setErrorText('');
       await bookingService.createBooking({
         showtimeId: activeShowtime.id,
+        phone,
+        version: version.current,
         seats,
       });
       await refreshTickets();
@@ -202,10 +235,28 @@ export default function Booking() {
         <p>Giá vé VIP và tình trạng ghế được xác thực trực tiếp từ máy chủ.</p>
       </div>
 
+      <div className="filter-bar">
+        <label className="select-wrap">Rạp chiếu{' '}
+          <select value={cinemaId} disabled={submitting}
+            onChange={event => setSearchParams({ cinemaId: event.target.value }, { replace: true })}>
+            {!cinema && <option value="">Chọn rạp</option>}
+            {cinemas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <div className="date-list" aria-label="Ngày chiếu">
+          {dates.map(day => (
+            <button key={day} type="button" disabled={submitting} aria-pressed={date === day}
+              className={'date-chip' + (date === day ? ' selected' : '')}
+              onClick={() => setSearchParams({ cinemaId, date: day }, { replace: true })}>
+              {day.split('-').reverse().join('/')}
+            </button>
+          ))}
+        </div>
+      </div>
       {movieShowtimes.length === 0 ? (
         <div className="status-panel">
-          <h2>Phim chưa có suất chiếu sắp tới</h2>
-          <p>Quản trị viên chưa xếp lịch chiếu cho phim <strong>{movie.title}</strong>.</p>
+          <h2>Không có suất chiếu phù hợp tại rạp này</h2>
+          <p>Hãy chọn rạp hoặc ngày khác cho phim <strong>{movie.title}</strong>.</p>
           <Link to="/phim" className="btn btn-primary">Chọn phim khác →</Link>
         </div>
       ) : (
@@ -220,6 +271,7 @@ export default function Booking() {
                     <button
                       type="button"
                       key={st.id}
+                      disabled={submitting}
                       className={`time-chip showtime-chip-rich ${selectedShowtimeId === st.id ? 'selected' : ''}`}
                       onClick={() => selectShowtime(st.id)}
                     >
@@ -248,22 +300,10 @@ export default function Booking() {
                     onClick={() => {
                       setExpired(false);
                       setTimerKey(n => n + 1);
-                      setDetailShowtime(null);
-    setDetailRoom(null);
-    setBookedSeats([]);
-    void loadShowtimeDetail(selectedShowtimeId);
-    if (!selectedShowtimeId) return;
-    const refresh = () => {
-      if (!document.hidden) void loadShowtimeDetail(selectedShowtimeId, true);
-    };
-    const timer = window.setInterval(refresh, 15000);
-    window.addEventListener('focus', refresh);
-    return () => {
-      ++requestId.current;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-    };
-                    }}
+                      setSeats([]);
+                      setErrorText('');
+                      void loadShowtimeDetail(selectedShowtimeId);
+                  }}
                   >
                     Bắt đầu lại
                   </button>
@@ -272,7 +312,7 @@ export default function Booking() {
               {detailLoading ? (
                 <Loading />
               ) : detailError ? (
-                <ErrorMessage message={detailError} onRetry={() => void loadShowtimeDetail(selectedShowtimeId)} />
+                <ErrorMessage message={detailError} onRetry={retry} />
               ) : activeRoom ? (
                 <SeatMap
                   rows={activeRoom.rows}
@@ -293,6 +333,10 @@ export default function Booking() {
               <div className="form-two">
                 <label className="form-label">Họ tên<input value={user.name} disabled /></label>
                 <label className="form-label">Email<input value={user.email} disabled /></label>
+                <label className="form-label">Số điện thoại *
+                  <input type="tel" required autoComplete="tel" inputMode="numeric"
+                    value={phone} onChange={e => { setPhone(e.target.value); setErrorText(''); }} />
+                </label>
               </div>
               {errorText && <p className="form-error" role="alert">{errorText}</p>}
               <button
@@ -316,6 +360,8 @@ export default function Booking() {
               </div>
             </div>
             <dl className="summary-lines">
+              <div><dt>Rạp</dt><dd>{cinema?.name}</dd></div>
+              <div><dt>Địa chỉ</dt><dd>{cinema?.address}</dd></div>
               <div><dt>Phòng</dt><dd>{activeRoom?.name || 'Đang tải...'}</dd></div>
               <div><dt>Suất chiếu</dt><dd>{activeShowtime ? formatShowtimeOption(activeShowtime.startTime) : 'Chưa chọn'}</dd></div>
               <div>

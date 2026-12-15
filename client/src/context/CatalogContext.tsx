@@ -16,6 +16,7 @@ interface CatalogValue {
   saveMovie: (movie: Movie, editing: boolean) => Promise<void>;
   deleteMovie: (id: string) => Promise<void>;
   cinemas: Cinema[];
+  saveCinema: (cinema: Cinema) => Promise<void>;
   rooms: Room[];
   showtimes: Showtime[];
   loading: boolean;
@@ -127,6 +128,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           setMovies(prev => prev.filter(m => m.id !== id));
         },
         cinemas,
+        async saveCinema(cinema) {
+          const saved = await movieService.saveCinema(cinema);
+          setCinemas(prev => cinema.id ? prev.map(c => c.id === saved.id ? saved : c) : [...prev, saved]);
+        },
         rooms,
         showtimes,
         loading,

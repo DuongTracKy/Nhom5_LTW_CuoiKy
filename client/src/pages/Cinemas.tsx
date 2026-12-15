@@ -39,7 +39,7 @@ export default function Cinemas() {
                 <span className="eyebrow">{cinema.city}</span>
                 <h2>{cinema.name}</h2>
                 <p>📍 {cinema.address}</p>
-                <p>🎞️ {rooms.length || cinema.rooms} phòng chiếu sẵn sàng</p>
+                <p>🎞️ {rooms.filter(room => room.cinemaId === cinema.id).length} phòng chiếu sẵn sàng</p>
                 <Link className="read-more" to="/phim">Chọn phim để đặt vé →</Link>
               </div>
             </article>

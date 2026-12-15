@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const catalog = require('../../client/public/data/movies.json');
+const catalog = require('../config/catalog').movies;
 
 // Keep the original IDs and metadata. Only admin changes are stored in MongoDB.
 const original = new Map(catalog.map(movie => [movie.id, movie]));

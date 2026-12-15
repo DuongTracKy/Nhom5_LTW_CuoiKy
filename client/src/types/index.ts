@@ -64,6 +64,7 @@ export interface Cinema {
 }
 
 export interface Room {
+  cinemaId?: string;
   id: string;
   _id?: string;
   name: string;
@@ -86,6 +87,7 @@ export interface Showtime {
 }
 
 export interface ShowtimeDetailResponse {
+  version: string;
   showtime: Showtime;
   room: Room;
   bookedSeats: string[];
@@ -94,6 +96,7 @@ export interface ShowtimeDetailResponse {
 export type BookingStatus = 'paid' | 'cancelled';
 
 export interface PopulatedRoomRef {
+  cinemaId?: string;
   id?: string;
   _id?: string;
   name: string;
@@ -103,7 +106,7 @@ export interface PopulatedShowtime {
   id?: string;
   _id?: string;
   movieId: string;
-  roomId: string | PopulatedRoomRef;
+  roomId: string | PopulatedRoomRef | null;
   startTime: string;
   endTime: string;
   price: number;
@@ -113,8 +116,13 @@ export interface PopulatedShowtime {
 export interface Booking {
   id: string;
   _id?: string;
-  userId: string | { id?: string; _id?: string; name: string; email: string };
-  showtimeId: string | PopulatedShowtime;
+  userId: string | null | { id?: string; _id?: string; name: string; email: string };
+  showtimeId: string | PopulatedShowtime | null;
+  phone?: string;
+  snapshot?: {
+    cinemaId: string; cinemaName: string; roomName: string; movieId: string;
+    movieTitle: string; startTime: string; name: string; email?: string;
+  };
   seats: string[];
   totalPrice: number;
   status: BookingStatus;
@@ -141,6 +149,7 @@ export interface AdminSetupPayload {
 }
 
 export interface CreateRoomPayload {
+  cinemaId: string;
   name: string;
   rows: number;
   cols: number;
@@ -157,6 +166,8 @@ export interface CreateShowtimePayload {
 }
 
 export interface CreateBookingPayload {
+  version: string;
+  phone: string;
   showtimeId: string;
   seats: string[];
 }

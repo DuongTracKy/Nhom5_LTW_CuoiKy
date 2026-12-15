@@ -6,14 +6,15 @@ function normalizeRoom(raw: Room): Room {
     id: raw.id || raw._id || '',
     _id: raw._id || raw.id,
     name: raw.name,
+    cinemaId: raw.cinemaId,
     rows: Number(raw.rows),
     cols: Number(raw.cols),
     vipRows: Array.isArray(raw.vipRows) ? raw.vipRows.map(Number) : [],
   };
 }
 
-export async function getRooms(): Promise<Room[]> {
-  const rooms = await api.get<Room[]>('/rooms');
+export async function getRooms(cinemaId?: string): Promise<Room[]> {
+  const rooms = await api.get<Room[]>('/rooms' + (cinemaId ? '?cinemaId=' + encodeURIComponent(cinemaId) : ''));
   return rooms.map(normalizeRoom);
 }
 

@@ -7,7 +7,7 @@ export function ErrorMessage({ message, onRetry }: { message: string; onRetry: (
     <div className="status-panel error-panel">
       <h3>Không tải được dữ liệu</h3>
       <p>{message}</p>
-      <button className="btn btn-outline" onClick={onRetry}>Thử lại</button>
+      <button type="button" className="btn btn-outline" onClick={onRetry}>Thử lại</button>
     </div>
   );
 }

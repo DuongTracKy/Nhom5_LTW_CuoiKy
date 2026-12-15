@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { randomUUID } = require('crypto');
 const Movie = require('../models/Movie');
 const Showtime = require('../models/Showtime');
+const { guard, movieKey } = require('../services/writeGuard');
 const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
 
 const handle = fn => (req, res, next) => fn(req, res).catch(next);
@@ -32,8 +33,8 @@ const save = handle(async (req, res) => {
 });
 
 router.post('/', verifyToken, isAdmin, save);
-router.put('/:id', verifyToken, isAdmin, save);
-router.delete('/:id', verifyToken, isAdmin, handle(async (req, res) => {
+router.put('/:id', verifyToken, isAdmin, guard(req => [movieKey(req.params.id)], save));
+router.delete('/:id', verifyToken, isAdmin, guard(req => [movieKey(req.params.id)], async (req, res) => {
   const { id } = req.params;
   if (!(await Movie.lookup(id))) return res.status(404).json({ message: 'Không tìm thấy phim' });
   if (await Showtime.exists({ movieId: id })) {

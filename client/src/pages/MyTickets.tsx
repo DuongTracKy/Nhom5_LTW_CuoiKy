@@ -5,13 +5,14 @@ import { useApp } from '../context/AppContext';
 import { useCatalog } from '../context/CatalogContext';
 import * as bookingService from '../services/bookingService';
 import type { PopulatedShowtime } from '../types';
+import { timeZone } from '../utils/cinemaTime';
 import { formatPrice } from '../utils/booking';
 
 const CANCEL_LIMIT_MS = 2 * 60 * 60 * 1000;
 
 export default function MyTickets() {
   const { myTickets, ticketsLoading, ticketError, refreshTickets } = useApp();
-  const { movies } = useCatalog();
+  const { movies, cinemas } = useCatalog();
   const location = useLocation();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -70,6 +71,10 @@ export default function MyTickets() {
               st && st.roomId && typeof st.roomId === 'object'
                 ? st.roomId.name
                 : 'Phòng chiếu';
+            const snapshot = ticket.snapshot;
+            const cinemaId = st?.roomId && typeof st.roomId === 'object' ? st.roomId.cinemaId : undefined;
+            const cinema = snapshot?.cinemaName || cinemas.find(c => c.id === cinemaId)?.name;
+            const start = snapshot?.startTime || st?.startTime;
             const startMs = st ? new Date(st.startTime).getTime() : 0;
             const canCancel =
               ticket.status === 'paid' && startMs - Date.now() >= CANCEL_LIMIT_MS;
@@ -85,19 +90,20 @@ export default function MyTickets() {
                       {ticket.status === 'cancelled' ? 'Đã hủy' : 'Đã thanh toán'}
                     </span>
                   </div>
-                  <h2>{movie?.title || (st ? `Phim #${st.movieId}` : 'Suất chiếu')}</h2>
-                  <p>🏢 {roomName}</p>
+                  <h2>{snapshot?.movieTitle || movie?.title || (st ? `Phim #${st.movieId}` : 'Suất chiếu')}</h2>
+                  <p>🏢 {cinema || 'Chưa có thông tin rạp'} · {snapshot?.roomName || roomName}</p>
+                  <p>Liên hệ: {snapshot?.name} {ticket.phone || 'Chưa có số điện thoại'}</p>
                   <div className="ticket-info">
                     <span>
                       📅{' '}
-                      {st
-                        ? new Date(st.startTime).toLocaleDateString('vi-VN')
-                        : new Date(ticket.createdAt).toLocaleDateString('vi-VN')}
+                      {start
+                        ? new Date(start).toLocaleDateString('vi-VN', { timeZone })
+                        : 'Chưa có ngày chiếu'}
                     </span>
                     <span>
                       🕒{' '}
-                      {st
-                        ? new Date(st.startTime).toLocaleTimeString('vi-VN', {
+                      {start
+                        ? new Date(start).toLocaleTimeString('vi-VN', { timeZone,
                             hour: '2-digit',
                             minute: '2-digit',
                             hour12: false,

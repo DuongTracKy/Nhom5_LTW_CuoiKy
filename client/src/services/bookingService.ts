@@ -26,6 +26,8 @@ export async function createBooking(payload: CreateBookingPayload): Promise<Book
   const created = await api.post<Booking>('/bookings', {
     showtimeId: payload.showtimeId,
     seats: payload.seats,
+    version: payload.version,
+    phone: payload.phone.trim(),
   });
   return normalizeBooking(created);
 }

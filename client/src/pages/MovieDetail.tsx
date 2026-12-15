@@ -1,3 +1,4 @@
+import { timeZone } from '../utils/cinemaTime';
 import { useCatalog } from '../context/CatalogContext';
 import { Link, useParams } from 'react-router-dom';
 import { MoviePoster } from '../components/MovieCard';
@@ -7,14 +8,14 @@ import { formatPrice } from '../utils/booking';
 function formatShowtimeLabel(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const datePart = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-  const timePart = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const datePart = d.toLocaleDateString('vi-VN', { timeZone, day: '2-digit', month: '2-digit' });
+  const timePart = d.toLocaleTimeString('vi-VN', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
   return `${datePart} · ${timePart}`;
 }
 
 export default function MovieDetail() {
   const { id } = useParams();
-  const { movies: data, showtimes, rooms, loading, error, retry } = useCatalog();
+  const { movies: data, showtimes, cinemas, rooms, loading, error, retry } = useCatalog();
   if (loading) return <div className="container page-section"><Loading /></div>;
   if (error) return <div className="container page-section"><ErrorMessage message={error} onRetry={retry} /></div>;
 
@@ -22,7 +23,7 @@ export default function MovieDetail() {
   if (!movie) return <div className="container page-section"><h1>Không tìm thấy phim</h1><Link to="/phim">← Quay lại danh sách phim</Link></div>;
 
   const upcomingShowtimes = showtimes
-    .filter(st => st.movieId === movie.id && new Date(st.startTime).getTime() > Date.now())
+    .filter(st => st.movieId === movie.id && cinemas.some(c => c.id === st.room?.cinemaId) && new Date(st.startTime).getTime() > Date.now())
     .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
 
   const minPrice = upcomingShowtimes.length
@@ -50,7 +51,7 @@ export default function MovieDetail() {
                       className="time-chip showtime-chip-rich"
                     >
                       <span>{formatShowtimeLabel(st.startTime)}</span>
-                      <small>{roomName}</small>
+                      <small>{cinemas.find(c => c.id === st.room?.cinemaId)?.name} · {roomName}</small>
                     </Link>
                   );
                 })}
