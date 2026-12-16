@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
+    "test": "node --test tests/api.test.js tests/catalog.test.js tests/serverless.test.js tests/seedDemo.test.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "sync:catalog": "node scripts/syncCatalog.js",
     "start": "node index.js",
     "dev": "nodemon index.js"
   },
@@ -15,6 +18,7 @@
     "mongoose": "^8.4.0"
   },
   "devDependencies": {
+    "mongodb-memory-server-core": "^10.0.0",
     "nodemon": "^3.1.0"
   }
 }

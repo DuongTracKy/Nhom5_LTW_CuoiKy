@@ -1,59 +1,153 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { NewTicket, Ticket, User } from '../types';
+import type {
+  AdminSetupPayload,
+  AdminStatusResponse,
+  Booking,
+  User,
+} from '../types/index';
+import { getAuthToken, setUnauthorizedHandler } from '../services/api';
+import * as authService from '../services/authService';
+import * as bookingService from '../services/bookingService';
 
-// Kiểu dữ liệu mà mọi component có thể sử dụng qua Context.
 interface AppContextValue {
   user: User | null;
-  login: (name: string, email: string, role?: 'customer' | 'admin') => void;
-  logout: () => void;
-  addTicket: (ticket: NewTicket) => string;
-  myTickets: Ticket[];
-  tickets: Ticket[];
+  myTickets: Booking[];
+  ticketsLoading: boolean;
+  ticketError: string;
+  adminStatus: AdminStatusResponse | null;
+  login: (email: string, password: string) => Promise<User>;
+  register: (name: string, email: string, password: string) => Promise<User>;
+  setupAdmin: (payload: AdminSetupPayload) => Promise<User>;
+  logout: () => Promise<void>;
+  refreshTickets: () => Promise<void>;
+  refreshAdminStatus: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
-// Hàm dùng generic <T> để giữ đúng kiểu dữ liệu đọc từ localStorage.
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? (JSON.parse(value) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
-  // State dùng chung: tài khoản demo và vé đã đặt.
-  const [user, setUser] = useState<User | null>(() => readStorage<User | null>('cgv_user', null));
-  const [tickets, setTickets] = useState<Ticket[]>(() => readStorage<Ticket[]>('cgv_tickets', []));
+  const [user, setUser] = useState<User | null>(null);
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [restoring, setRestoring] = useState(Boolean(getAuthToken()));
+  const [ticketError, setTicketError] = useState('');
+  const [myTickets, setMyTickets] = useState<Booking[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [adminStatus, setAdminStatus] = useState<AdminStatusResponse | null>(null);
+
+  const refreshAdminStatus = useCallback(async () => {
+    try {
+      const status = await authService.getAdminStatus();
+      setAdminStatus(status);
+    } catch {
+      setAdminStatus(null);
+    }
+  }, []);
+
+  const refreshTickets = useCallback(async () => {
+    if (!user) {
+      setTicketsLoading(false);
+      setTicketError('');
+      setMyTickets([]);
+      return;
+    }
+    const session = getAuthToken();
+    try {
+      setTicketError('');
+      setTicketsLoading(true);
+      const list = await bookingService.getMyBookings();
+      if (session === getAuthToken()) setMyTickets(list);
+    } catch {
+      if (session === getAuthToken()) setTicketError('Không tải được danh sách vé. Hãy thử tải lại trước khi đặt thêm vé.');
+    } finally {
+      if (session === getAuthToken()) setTicketsLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    localStorage.setItem('cgv_tickets', JSON.stringify(tickets));
-  }, [tickets]);
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setMyTickets([]);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
-  function login(name: string, email: string, role: 'customer' | 'admin' = 'customer') {
-    const nextUser: User = { name, email, role };
-    setUser(nextUser);
-    localStorage.setItem('cgv_user', JSON.stringify(nextUser));
+  useEffect(() => {
+    let active = true;
+    if (getAuthToken()) {
+      setRestoreError(false);
+      void authService.getCurrentUser().then(current => {
+        if (active) {
+          setUser(current);
+          setRestoring(false);
+        }
+      }).catch(() => {
+        if (active) setRestoreError(true);
+      });
+    } else {
+      setRestoring(false);
+    }
+    void refreshAdminStatus();
+    return () => { active = false; };
+  }, [refreshAdminStatus, attempt]);
+
+  useEffect(() => {
+    void refreshTickets();
+  }, [refreshTickets]);
+
+  async function login(email: string, password: string): Promise<User> {
+    const res = await authService.login(email, password);
+    setMyTickets([]);
+    setUser(res.user);
+    return res.user;
   }
 
-  function logout() {
+  async function register(name: string, email: string, password: string): Promise<User> {
+    const res = await authService.register(name, email, password);
+    setMyTickets([]);
+    setUser(res.user);
+    return res.user;
+  }
+
+  async function setupAdmin(payload: AdminSetupPayload): Promise<User> {
+    const res = await authService.setupFirstAdmin(payload);
+    setMyTickets([]);
+    setUser(res.user);
+    await refreshAdminStatus();
+    return res.user;
+  }
+
+  async function logout(): Promise<void> {
+    await authService.logout().catch(() => undefined);
     setUser(null);
-    localStorage.removeItem('cgv_user');
+    setMyTickets([]);
   }
 
-  function addTicket(ticket: NewTicket): string {
-    const newTicket: Ticket = { ...ticket, id: 'CV' + Date.now().toString().slice(-8) };
-    setTickets(prev => [newTicket, ...prev]);
-    return newTicket.id;
-  }
-
-  const myTickets = user ? tickets.filter(ticket => ticket.email === user.email) : [];
+  if (restoreError && restoring) return (
+    <div className="status-panel" role="alert">
+      <p>Chưa thể kết nối để kiểm tra phiên đăng nhập.</p>
+      <button className="btn btn-outline" onClick={() => setAttempt(n => n + 1)}>Thử lại</button>
+    </div>
+  );
+  if (restoring) return <p role="status">Đang kiểm tra phiên đăng nhập…</p>;
 
   return (
-    <AppContext.Provider value={{ user, login, logout, addTicket, myTickets, tickets }}>
+    <AppContext.Provider
+      value={{
+        user,
+        myTickets,
+        ticketsLoading,
+        ticketError,
+        adminStatus,
+        login,
+        register,
+        setupAdmin,
+        logout,
+        refreshTickets,
+        refreshAdminStatus,
+      }}
+    >
       {children}
     </AppContext.Provider>
   );

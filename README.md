@@ -27,3 +27,44 @@ frontend dùng `npm run dev` trong `client`. Tạo file `server/.env` local vớ
 `MONGO_URI` và `JWT_SECRET` trước khi gọi API. Không dùng secret production ở
 local hoặc commit file `.env`.
 
+## Khởi tạo lịch chiếu thử nghiệm
+
+Tại thư mục gốc, chạy `npm ci --prefix server` và `npm ci --prefix client`.
+Dùng một MongoDB riêng cho thử nghiệm. Máy chủ lấy 25 phim gốc từ
+`server/data/movies.json` và đọc các thay đổi của Admin từ MongoDB.
+Sau khi sửa danh mục gốc trong `client/public/data`, chạy
+`npm --prefix server run sync:catalog` rồi kiểm tra diff của hai file JSON.
+
+1. Tạo database cục bộ `cgv_demo` trên localhost hoặc 127.0.0.1. Cấu hình
+   `MONGO_URI` trong `server/.env` và đặt biến môi trường `CGV_DEMO_URI`
+   của terminal cùng trỏ tới database này. Script chỉ đọc URI từ terminal.
+2. Khi API đã dừng, chạy `npm --prefix server run seed:demo`. Trên database
+   trống sẽ có 3 rạp, mỗi rạp 3 phòng (60, 70, 80 ghế) và 81 suất.
+   Lịch 7 ngày bắt đầu từ ngày mai theo giờ Việt Nam. Ngày đầu được lưu
+   tại `demoSeeds` với ID `week-v1`. Chạy lại sẽ giữ nguyên tuần đó và
+   chỉ bổ sung bản ghi còn thiếu. Phòng khác sơ đồ, phim bị ẩn và khung
+   giờ đã có lịch sẽ được bỏ qua. Khi lịch hết hạn, dùng Admin để tạo
+   suất mới hoặc dùng một database thử nghiệm trống khác.
+3. Nếu ID rạp xung đột hoặc có chỉ mục duy nhất cũ trên tên phòng,
+   hãy kiểm tra dữ liệu trước khi tiếp tục. Script không xóa chỉ mục.
+4. Khởi động API và frontend trong hai terminal riêng. Để trống
+   `VITE_API_URL` khi dùng proxy Vite tới cổng 5000. Đặt `ADMIN_PASSCODE`
+   riêng ở backend nếu cần khởi tạo Admin đầu tiên.
+
+### Kiểm thử và Preview
+
+Chạy `npm --prefix client run build`, `npm --prefix client test`,
+`npm --prefix server test` và `npm --prefix client run test:e2e`.
+Kiểm thử dùng mongod riêng qua mongodb-memory-server-core và Microsoft Edge.
+Có thể đặt `MONGOMS_SYSTEM_BINARY` tới mongod có sẵn trên máy.
+
+Trên Vercel, giữ hai project như trên. Trong phạm vi **Preview**, cấu hình
+`CLIENT_URL` ở backend bằng origin frontend được phép, `VITE_API_URL` ở frontend
+bằng URL API Preview kết thúc bằng `/api`. Dùng secret riêng và tài khoản Atlas
+chỉ có quyền trên `cgv_preview_test` thuộc cụm thử nghiệm tách biệt.
+Xác minh đích của `MONGO_URI` và `CGV_DEMO_URI` trước khi chạy thủ công
+`npm --prefix server run seed:demo -- --preview` từ máy phát triển.
+Không đưa `CGV_DEMO_URI` lên Vercel. Function không tự tạo dữ liệu mẫu.
+Kiểm tra `/api/health`, số lượng rạp và suất chiếu, F5 trên trang đặt vé,
+hai phiên đặt cùng ghế, hủy vé và đối chiếu doanh thu trên Preview.
+

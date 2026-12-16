@@ -3,13 +3,19 @@ const Room = require('../models/Room');
 const Showtime = require('../models/Showtime');
 const Booking = require('../models/Booking');
 
+const Cinema = require('../models/Cinema');
+const { guard, roomKey } = require('../services/writeGuard');
+
 const MAX_ROWS = 26;
 const MAX_COLS = 30;
 
 const parseRoomBody = (body) => {
-  const { name } = body;
-  const rows = Number(body.rows);
-  const cols = Number(body.cols);
+  const { name, cinemaId } = body;
+  if (typeof cinemaId !== 'string' || !cinemaId.trim()) return { error: 'Vui lòng chọn rạp' };
+  const legacy = body.rows == null && body.cols == null && body.capacity != null;
+  const cols = legacy ? 10 : Number(body.cols);
+  const rows = legacy ? Math.ceil(Number(body.capacity) / cols) : Number(body.rows);
+  const capacity = Number(body.capacity ?? rows * cols);
   const vipRows = body.vipRows ?? [];
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -21,6 +27,9 @@ const parseRoomBody = (body) => {
   if (!Number.isInteger(cols) || cols < 1 || cols > MAX_COLS) {
     return { error: `Số ghế mỗi hàng phải là số nguyên từ 1 đến ${MAX_COLS}` };
   }
+  if (!Number.isInteger(capacity) || capacity <= (rows - 1) * cols || capacity > rows * cols) {
+    return { error: 'Sức chứa không khớp với sơ đồ phòng' };
+  }
   if (!Array.isArray(vipRows)) {
     return { error: 'vipRows phải là một mảng số' };
   }
@@ -31,12 +40,13 @@ const parseRoomBody = (body) => {
     return { error: `Hàng VIP phải là số nguyên từ 0 đến ${rows - 1}` };
   }
 
-  return { data: { name: name.trim(), rows, cols, vipRows: vipList } };
+  return { data: { cinemaId: cinemaId.trim(), name: name.trim(), rows, cols, capacity, vipRows: vipList } };
 };
 
 const getRooms = async (req, res, next) => {
   try {
-    const rooms = await Room.find().sort({ name: 1 });
+    const cinemaId = typeof req.query.cinemaId === 'string' ? req.query.cinemaId.trim() : '';
+    const rooms = await Room.find(cinemaId ? { cinemaId } : {}).sort({ name: 1 });
     res.status(200).json(rooms);
   } catch (err) {
     next(err);
@@ -50,11 +60,17 @@ const createRoom = async (req, res, next) => {
       return res.status(400).json({ message: error });
     }
 
+    if (!(await Cinema.exists({ _id: data.cinemaId }))) {
+      return res.status(400).json({ message: 'Không tìm thấy rạp' });
+    }
     const room = await Room.create(data);
     res.status(201).json(room);
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(400).json({ message: 'Tên phòng đã tồn tại' });
+      const message = err.keyPattern?.cinemaId
+        ? 'Tên phòng đã tồn tại trong rạp'
+        : 'Tên phòng đã tồn tại. Cần kiểm tra chỉ mục tên phòng cũ trên MongoDB.';
+      return res.status(400).json({ message });
     }
     next(err);
   }
@@ -76,7 +92,17 @@ const updateRoom = async (req, res, next) => {
       return res.status(400).json({ message: error });
     }
 
+    if (!(await Cinema.exists({ _id: data.cinemaId }))) {
+      return res.status(400).json({ message: 'Không tìm thấy rạp' });
+    }
+    if (room.cinemaId && room.cinemaId !== data.cinemaId && await Showtime.exists({ roomId: id })) {
+      return res.status(409).json({ message: 'Không thể chuyển rạp khi phòng có lịch chiếu' });
+    }
+    if (req.body.capacity == null && data.rows === room.rows && data.cols === room.cols) {
+      data.capacity = room.capacity ?? room.rows * room.cols;
+    }
     const layoutChanged =
+      data.capacity !== (room.capacity ?? room.rows * room.cols) ||
       data.rows !== room.rows ||
       data.cols !== room.cols ||
       JSON.stringify(data.vipRows) !== JSON.stringify(Array.from(room.vipRows));
@@ -98,7 +124,10 @@ const updateRoom = async (req, res, next) => {
     res.status(200).json(room);
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(400).json({ message: 'Tên phòng đã tồn tại' });
+      const message = err.keyPattern?.cinemaId
+        ? 'Tên phòng đã tồn tại trong rạp'
+        : 'Tên phòng đã tồn tại. Cần kiểm tra chỉ mục tên phòng cũ trên MongoDB.';
+      return res.status(400).json({ message });
     }
     next(err);
   }
@@ -129,4 +158,8 @@ const deleteRoom = async (req, res, next) => {
   }
 };
 
-module.exports = { getRooms, createRoom, updateRoom, deleteRoom };
+module.exports = {
+  getRooms, createRoom,
+  updateRoom: guard(req => [roomKey(req.params.id)], updateRoom),
+  deleteRoom: guard(req => [roomKey(req.params.id)], deleteRoom),
+};
