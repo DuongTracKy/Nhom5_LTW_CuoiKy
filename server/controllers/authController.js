@@ -31,46 +31,46 @@ async function checkHasAdmin() {
   return Boolean(existing);
 }
 
+async function createAccount(req, res, admin = false) {
+  const { name, email, password } = req.body;
+
+  if ([name, email, password].some((v) => typeof v !== 'string' || !v.trim())) {
+    return res.status(400).json({ message: 'Vui lòng nhập đủ tên, email và mật khẩu' });
+  }
+
+  const normalizedName = name.trim();
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+    return res.status(400).json({ message: 'Email không hợp lệ' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ message: 'Mật khẩu tối thiểu 6 ký tự' });
+  }
+
+  const existing = await User.findOne({ email: normalizedEmail });
+  if (existing) {
+    return res.status(400).json({ message: 'Email đã được sử dụng' });
+  }
+
+  const created = await User.create({
+    name: normalizedName, email: normalizedEmail, password,
+    role: admin ? 'admin' : 'user',
+    ...(admin ? { initialAdmin: true } : {}),
+  });
+  const user = serializeUser(created);
+  const message = admin ? 'Thiết lập quản trị viên thành công' : 'Đăng ký thành công';
+  res.status(201).json({ message, token: signUserToken(user), user });
+}
+
 const register = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
-
-    if ([name, email, password].some((v) => typeof v !== 'string' || !v.trim())) {
-      return res.status(400).json({ message: 'Vui lòng nhập đủ tên, email và mật khẩu' });
-    }
-
-    const normalizedName = name.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-      return res.status(400).json({ message: 'Email không hợp lệ' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ message: 'Mật khẩu tối thiểu 6 ký tự' });
-    }
-
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      return res.status(400).json({ message: 'Email đã được sử dụng' });
-    }
-
-    const created = await User.create({
-      name: normalizedName,
-      email: normalizedEmail,
-      password,
-      role: 'user',
-    });
-
-    const user = serializeUser(created);
-    const token = signUserToken(user);
-    res.status(201).json({ message: 'Đăng ký thành công', token, user });
+    await createAccount(req, res);
   } catch (err) {
     if (err.name === 'ValidationError') {
       return res.status(400).json({ message: Object.values(err.errors)[0].message });
     }
-    if (err.code === 11000) {
-      return res.status(400).json({ message: 'Email đã được sử dụng' });
-    }
+    if (err.code === 11000) return res.status(400).json({ message: 'Email đã được sử dụng' });
     next(err);
   }
 };
@@ -136,36 +136,7 @@ const setupFirstAdmin = async (req, res, next) => {
       return res.status(403).json({ message: 'Mã xác thực quản trị không đúng' });
     }
 
-    const { name, email, password } = req.body;
-    if ([name, email, password].some((v) => typeof v !== 'string' || !v.trim())) {
-      return res.status(400).json({ message: 'Vui lòng nhập đủ tên, email và mật khẩu' });
-    }
-
-    const normalizedName = name.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-      return res.status(400).json({ message: 'Email không hợp lệ' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ message: 'Mật khẩu tối thiểu 6 ký tự' });
-    }
-
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      return res.status(400).json({ message: 'Email đã được sử dụng' });
-    }
-
-    const created = await User.create({
-      name: normalizedName,
-      email: normalizedEmail,
-      password,
-      role: 'admin',
-      initialAdmin: true,
-    });
-    const user = serializeUser(created);
-    const token = signUserToken(user);
-    res.status(201).json({ message: 'Thiết lập quản trị viên thành công', token, user });
+    await createAccount(req, res, true);
   } catch (err) {
     if (err.code === 11000) return res.status(409).json({ message: 'Email hoặc quản trị viên đã tồn tại' });
     next(err);

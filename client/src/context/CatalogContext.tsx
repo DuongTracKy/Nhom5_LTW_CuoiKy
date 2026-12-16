@@ -22,8 +22,7 @@ interface CatalogValue {
   loading: boolean;
   error: string;
   retry: () => void;
-  refreshRooms: () => Promise<void>;
-  refreshShowtimes: () => Promise<void>;
+  deleteCinema: (id: string) => Promise<void>;
   createRoom: (payload: CreateRoomPayload) => Promise<Room>;
   updateRoom: (id: string, payload: CreateRoomPayload) => Promise<Room>;
   deleteRoom: (id: string) => Promise<void>;
@@ -41,7 +40,6 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [showtimes, setShowtimes] = useState<Showtime[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [reloadTick, setReloadTick] = useState(0);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -66,53 +64,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll, reloadTick]);
+  }, [loadAll]);
 
-  const refreshRooms = useCallback(async () => {
-    const roomList = await roomService.getRooms();
-    setRooms(roomList);
-  }, []);
-
-  const refreshShowtimes = useCallback(async () => {
-    const showtimeList = await movieService.getShowtimes();
-    setShowtimes(showtimeList);
-  }, []);
-
-  async function createRoom(payload: CreateRoomPayload): Promise<Room> {
-    const created = await roomService.createRoom(payload);
-    await refreshRooms();
-    return created;
+  async function refreshRooms() {
+    setRooms(await roomService.getRooms());
   }
 
-  async function updateRoom(id: string, payload: CreateRoomPayload): Promise<Room> {
-    const updated = await roomService.updateRoom(id, payload);
-    await Promise.all([refreshRooms(), refreshShowtimes()]);
-    return updated;
+  async function refreshShowtimes() {
+    setShowtimes(await movieService.getShowtimes());
   }
 
-  async function deleteRoom(id: string): Promise<void> {
-    await roomService.deleteRoom(id);
-    await refreshRooms();
-  }
-
-  async function createShowtime(payload: CreateShowtimePayload): Promise<Showtime> {
-    const created = await movieService.createShowtime(payload);
-    await refreshShowtimes();
-    return created;
-  }
-
-  async function updateShowtime(
-    id: string,
-    payload: CreateShowtimePayload
-  ): Promise<Showtime> {
-    const updated = await movieService.updateShowtime(id, payload);
-    await refreshShowtimes();
-    return updated;
-  }
-
-  async function deleteShowtime(id: string): Promise<void> {
-    await movieService.deleteShowtime(id);
-    await refreshShowtimes();
+  async function saveAndRefresh<T>(operation: Promise<T>, refresh: () => Promise<unknown>) {
+    const result = await operation;
+    await refresh();
+    return result;
   }
 
   return (
@@ -136,15 +101,18 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         showtimes,
         loading,
         error,
-        retry: () => setReloadTick((n) => n + 1),
-        refreshRooms,
-        refreshShowtimes,
-        createRoom,
-        updateRoom,
-        deleteRoom,
-        createShowtime,
-        updateShowtime,
-        deleteShowtime,
+        retry: loadAll,
+        async deleteCinema(id) {
+          await movieService.deleteCinema(id);
+          setCinemas(prev => prev.filter(c => c.id !== id));
+        },
+        createRoom: data => saveAndRefresh(roomService.createRoom(data), refreshRooms),
+        updateRoom: (id, data) => saveAndRefresh(roomService.updateRoom(id, data),
+          () => Promise.all([refreshRooms(), refreshShowtimes()])),
+        deleteRoom: id => saveAndRefresh(roomService.deleteRoom(id), refreshRooms),
+        createShowtime: data => saveAndRefresh(movieService.createShowtime(data), refreshShowtimes),
+        updateShowtime: (id, data) => saveAndRefresh(movieService.updateShowtime(id, data), refreshShowtimes),
+        deleteShowtime: id => saveAndRefresh(movieService.deleteShowtime(id), refreshShowtimes),
       }}
     >
       {children}

@@ -116,7 +116,7 @@ export default function Login() {
           </button>
         </form>
         <p className="auth-disclaimer">
-          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký ngay</Link>.
+          Chưa có tài khoản? <Link to="/dang-ky" state={location.state}>Đăng ký ngay</Link>.
         </p>
 
         {adminStatus?.requiresPasscode && !adminStatus.hasAdmin && (

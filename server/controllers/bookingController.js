@@ -125,13 +125,12 @@ const bookInRoom = async (req, res, next) => {
   }
 };
 
+const ticketDetails = { path: 'showtimeId', populate: { path: 'roomId', select: 'name cinemaId' } };
+
 const getMyTickets = async (req, res, next) => {
   try {
     const bookings = await Booking.find({ userId: req.user.id })
-      .populate({
-        path: 'showtimeId',
-        populate: { path: 'roomId', select: 'name cinemaId' },
-      })
+      .populate(ticketDetails)
       .sort({ createdAt: -1 });
 
     res.status(200).json(bookings);
@@ -142,16 +141,22 @@ const getMyTickets = async (req, res, next) => {
 
 const getAllBookings = async (req, res, next) => {
   try {
+    // Retain the original array response for clients that omit pagination.
+    const paged = req.query.page !== undefined || req.query.limit !== undefined;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 50);
+    if (![req.query.page, req.query.limit].every(v => v === undefined || (typeof v === 'string' && /^[1-9]\d*$/.test(v))) ||
+        !Number.isSafeInteger((page - 1) * limit) || limit > 50) {
+      return res.status(400).json({ message: 'Trang không hợp lệ hoặc giới hạn vượt quá 50' });
+    }
     const bookings = await Booking.find().select('-phone -snapshot.email')
       .populate('userId', 'name email')
-      .populate({
-        path: 'showtimeId',
-        populate: { path: 'roomId', select: 'name cinemaId' },
-      })
-      .sort({ createdAt: -1 })
-      .limit(50);
+      .populate(ticketDetails)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(paged ? limit + 1 : limit);
 
-    res.status(200).json(bookings);
+    res.json(paged ? { items: bookings.slice(0, limit), page, hasNext: bookings.length > limit } : bookings);
   } catch (err) {
     next(err);
   }

@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { randomUUID } = require('crypto');
 const Cinema = require('../models/Cinema');
 const Room = require('../models/Room');
+const { guard, cinemaKey } = require('../services/writeGuard');
 const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
 
 router.get('/', async (req, res, next) => {
@@ -33,5 +34,13 @@ async function saveCinema(req, res, next) {
 }
 
 router.post('/', verifyToken, isAdmin, saveCinema);
-router.put('/:id', verifyToken, isAdmin, saveCinema);
+router.put('/:id', verifyToken, isAdmin, guard(req => [cinemaKey(req.params.id)], saveCinema));
+router.delete('/:id', verifyToken, isAdmin, guard(req => [cinemaKey(req.params.id)], async (req, res) => {
+  const { id } = req.params;
+  if (await Room.exists({ cinemaId: id })) {
+    return res.status(409).json({ message: 'Rạp đang có phòng chiếu, không thể xóa.' });
+  }
+  if (!(await Cinema.findByIdAndDelete(id))) return res.status(404).json({ message: 'Không tìm thấy rạp' });
+  res.status(204).end();
+}));
 module.exports = router;

@@ -1,6 +1,9 @@
 import { timeZone } from '../utils/cinemaTime';
 import { useCatalog } from '../context/CatalogContext';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useApp } from '../context/AppContext';
+import useUpcomingShows from '../hooks/useUpcomingShows';
+import MovieTrailer from '../components/MovieTrailer';
 import { MoviePoster } from '../components/MovieCard';
 import { Loading, ErrorMessage } from '../components/Status';
 import { formatPrice } from '../utils/booking';
@@ -15,16 +18,18 @@ function formatShowtimeLabel(iso: string): string {
 
 export default function MovieDetail() {
   const { id } = useParams();
-  const { movies: data, showtimes, cinemas, rooms, loading, error, retry } = useCatalog();
+  const { movies: data, cinemas, rooms, loading, error, retry } = useCatalog();
+  const { user } = useApp();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const upcomingShowtimes = useUpcomingShows(id);
   if (loading) return <div className="container page-section"><Loading /></div>;
   if (error) return <div className="container page-section"><ErrorMessage message={error} onRetry={retry} /></div>;
 
   const movie = data?.find(item => item.id === id);
   if (!movie) return <div className="container page-section"><h1>Không tìm thấy phim</h1><Link to="/phim">← Quay lại danh sách phim</Link></div>;
 
-  const upcomingShowtimes = showtimes
-    .filter(st => st.movieId === movie.id && cinemas.some(c => c.id === st.room?.cinemaId) && new Date(st.startTime).getTime() > Date.now())
-    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  const bookingUrl = (slot: string) => `/dat-ve/${movie.id}?showtimeId=${encodeURIComponent(slot)}`;
 
   const minPrice = upcomingShowtimes.length
     ? Math.min(...upcomingShowtimes.map(st => st.price))
@@ -33,6 +38,12 @@ export default function MovieDetail() {
   return (
     <div className="container page-section">
       <div className="breadcrumb"><Link to="/">Trang chủ</Link> / <Link to="/phim">Phim</Link> / {movie.title}</div>
+      {state?.expiredShowtime && (
+        <p role="alert" className="notice">Hết 5 phút chọn ghế. Các ghế đã được bỏ chọn.{' '}
+          <button type="button" className="inline-button" onClick={() =>
+            navigate(bookingUrl(state.expiredShowtime), { replace: true })}>Bắt đầu lại</button>
+        </p>
+      )}
       <div className="detail-layout">
         <div className="detail-media-card">
           <div className="detail-poster">
@@ -53,7 +64,8 @@ export default function MovieDetail() {
                   return (
                     <Link
                       key={st.id}
-                      to={`/dat-ve/${movie.id}?showtimeId=${encodeURIComponent(st.id)}`}
+                      to={user ? bookingUrl(st.id) : '/dang-nhap'}
+                      state={user ? undefined : { from: bookingUrl(st.id) }}
                       className="time-chip showtime-chip-rich"
                     >
                       <span>{formatShowtimeLabel(st.startTime)}</span>
@@ -78,6 +90,7 @@ export default function MovieDetail() {
           </dl>
           <h2>Nội dung phim</h2>
           <p>{movie.description}</p>
+          <MovieTrailer title={movie.title} videoId={movie.trailer_youtube_key} />
           <div className="detail-price">Giá vé từ <strong>{formatPrice(minPrice)}</strong></div>
           <Link to={`/dat-ve/${movie.id}`} className="btn btn-primary btn-large">🎟 Đặt vé ngay →</Link>
         </div>

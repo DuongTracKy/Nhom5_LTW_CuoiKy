@@ -19,14 +19,14 @@ export default function Home() {
             <h1>Khoảnh khắc <em>điện ảnh</em> bắt đầu từ đây.</h1>
             <p>Khám phá bộ phim yêu thích, chọn suất chiếu và trải nghiệm đặt vé ngay trên website demo React của bạn.</p>
             <div className="hero-actions"><Link className="btn btn-light" to="/phim">Khám phá phim <span>→</span></Link><Link className="btn btn-transparent" to="/uu-dai">Xem ưu đãi</Link></div>
-            <div className="hero-stats"><span><strong>06</strong><small>Bộ phim demo</small></span><span><strong>03</strong><small>Rạp minh họa</small></span><span><strong>100%</strong><small>React & CSS thuần</small></span></div>
+            <div className="hero-stats"><span><strong>{movies.movies.length}</strong><small>Bộ phim demo</small></span><span><strong>{movies.cinemas.length}</strong><small>Rạp minh họa</small></span><span><strong>100%</strong><small>React & CSS thuần</small></span></div>
           </div>
           <div className="hero-art" aria-hidden="true"><div className="film-circle circle-one" /><div className="film-circle circle-two" /><div className="hero-ticket"><span>YOUR CINEMA TICKET</span><strong>CGV<span>✳</span></strong><div className="ticket-tear">✦ ✦ ✦</div><small>ADMIT ONE • MOVIE NIGHT</small></div><div className="floating-star star-one">✶</div><div className="floating-star star-two">✦</div></div>
         </div>
       </section>
 
       <section className="container section">
-        <div className="section-heading"><div><p className="eyebrow">CÙNG RA RẠP NÀO</p><h2>Phim đang chiếu</h2></div><Link className="see-all" to="/phim">Xem tất cả phim →</Link></div>
+        <div className="section-heading"><div><p className="eyebrow">CÙNG RA RẠP NÀO</p><h2>Phim tại rạp</h2></div><Link className="see-all" to="/phim">Xem tất cả phim →</Link></div>
         {movies.loading ? <Loading /> : movies.error ? <ErrorMessage message={movies.error} onRetry={movies.retry} /> : <div className="movie-grid">{movies.movies.slice(0, 4).map(movie => <MovieCard key={movie.id} movie={movie} />)}</div>}
       </section>
 

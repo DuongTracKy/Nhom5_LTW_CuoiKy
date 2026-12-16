@@ -2,6 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { Provider } from 'react-redux';
+import { store } from './store/seats';
 import { AppProvider } from './context/AppContext';
 import { CatalogProvider } from './context/CatalogContext';
 import './styles.css';
@@ -13,7 +15,9 @@ if (!root) throw new Error('Không tìm thấy thẻ div có id="root" trong ind
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AppProvider><CatalogProvider><App /></CatalogProvider></AppProvider>
+      <Provider store={store}>
+        <AppProvider><CatalogProvider><App /></CatalogProvider></AppProvider>
+      </Provider>
     </BrowserRouter>
   </React.StrictMode>
 );

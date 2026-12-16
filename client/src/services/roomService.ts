@@ -1,10 +1,10 @@
 import type { CreateRoomPayload, Room } from '../types/index';
 import { api } from './api';
 
-function normalizeRoom(raw: Room): Room {
+export function normalizeRoom(raw: Room, fallbackId = ''): Room {
   return {
-    id: raw.id || raw._id || '',
-    _id: raw._id || raw.id,
+    id: raw.id || raw._id || fallbackId,
+    _id: raw._id || raw.id || fallbackId,
     name: raw.name,
     cinemaId: raw.cinemaId,
     capacity: raw.capacity,
@@ -16,7 +16,7 @@ function normalizeRoom(raw: Room): Room {
 
 export async function getRooms(cinemaId?: string): Promise<Room[]> {
   const rooms = await api.get<Room[]>('/rooms' + (cinemaId ? '?cinemaId=' + encodeURIComponent(cinemaId) : ''));
-  return rooms.map(normalizeRoom);
+  return rooms.map(room => normalizeRoom(room));
 }
 
 export async function createRoom(payload: CreateRoomPayload): Promise<Room> {

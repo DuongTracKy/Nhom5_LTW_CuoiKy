@@ -16,58 +16,28 @@ function normalizeUser(raw: User): User {
   };
 }
 
-export async function login(email: string, password: string): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>('/auth/login', {
-    email: email.trim().toLowerCase(),
-    password,
-  });
-  const normalized: AuthResponse = {
-    ...response,
-    user: normalizeUser(response.user),
-  };
-  setAuthToken(normalized.token);
-  return normalized;
+async function authenticate(path: string, credentials: object): Promise<AuthResponse> {
+  const response = await api.post<AuthResponse>('/auth/' + path, credentials);
+  setAuthToken(response.token);
+  return { ...response, user: normalizeUser(response.user) };
 }
 
-export async function register(
-  name: string,
-  email: string,
-  password: string
-): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>('/auth/register', {
-    name: name.trim(),
-    email: email.trim().toLowerCase(),
-    password,
-  });
-  const normalized: AuthResponse = {
-    ...response,
-    user: normalizeUser(response.user),
-  };
-  if (normalized.token) {
-    setAuthToken(normalized.token);
-  }
-  return normalized;
+export function login(email: string, password: string) {
+  return authenticate('login', { email: email.trim().toLowerCase(), password });
+}
+
+export function register(name: string, email: string, password: string) {
+  return authenticate('register', { name: name.trim(), email: email.trim().toLowerCase(), password });
 }
 
 export async function getAdminStatus(): Promise<AdminStatusResponse> {
   return api.get<AdminStatusResponse>('/auth/admin-status');
 }
 
-export async function setupFirstAdmin(payload: AdminSetupPayload): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>('/auth/admin-setup', {
-    name: payload.name.trim(),
-    email: payload.email.trim().toLowerCase(),
-    password: payload.password,
-    passcode: payload.passcode?.trim() || undefined,
+export function setupFirstAdmin({ name, email, password, passcode }: AdminSetupPayload) {
+  return authenticate('admin-setup', {
+    name: name.trim(), email: email.trim().toLowerCase(), password, passcode: passcode?.trim() || undefined,
   });
-  const normalized: AuthResponse = {
-    ...response,
-    user: normalizeUser(response.user),
-  };
-  if (normalized.token) {
-    setAuthToken(normalized.token);
-  }
-  return normalized;
 }
 
 export async function getCurrentUser(): Promise<User | null> {

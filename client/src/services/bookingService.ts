@@ -42,6 +42,11 @@ export async function getAllBookings(): Promise<Booking[]> {
   return list.map(normalizeBooking);
 }
 
+export async function getBookingsPage(page: number) {
+  const result = await api.get<{ items: Booking[]; hasNext: boolean }>(`/bookings?page=${page}&limit=12`);
+  return { ...result, items: result.items.map(normalizeBooking) };
+}
+
 export async function cancelBooking(bookingId: string): Promise<Booking> {
   const response = await api.patch<{ message?: string; booking?: Booking } | Booking>(
     `/bookings/${bookingId}/cancel`

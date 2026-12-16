@@ -8,7 +8,7 @@
 - `interface`, `type`, `string`, `number`, `boolean`, mảng `string[]` — kiến thức TypeScript cơ bản.
 - Props và state có kiểu; Hooks `useState`, `useEffect`, `useContext`.
 - `useFetch<T>` là ví dụ generic đơn giản, lấy dữ liệu từ JSON thông qua `fetch` + `async/await`.
-- `localStorage` chỉ dùng cho tài khoản/vé demo. Không có backend, không có thanh toán thật.
+- Context quản lý đăng nhập và danh mục. Redux Toolkit quản lý ghế đang chọn trong `src/store/seats.ts`. API Express lưu vé vào MongoDB. Xem [hướng dẫn chạy cả hệ thống](../README.md) trước khi khởi động frontend.
 
 ## 2. Chạy bằng VS Code trên Windows
 
@@ -40,7 +40,7 @@ Nếu `npm` bị chặn script PowerShell, hãy dùng **`npm.cmd`** như trên. 
 - `/uu-dai`, `/uu-dai/:id` — tin mới/ưu đãi và bài chi tiết thẻ cứng comeback.
 - `/dang-nhap` — đăng nhập demo, form có validate.
 - `/dat-ve/:id` — chọn rạp, ngày, suất, ghế, nhập điện thoại và đặt vé demo.
-- `/ve-cua-toi` — vé demo lưu trên trình duyệt.
+- `/ve-cua-toi` — lịch sử vé trong MongoDB và hủy vé.
 - `*` — trang 404.
 
 ## 4. Bố cục mã nguồn
@@ -78,9 +78,8 @@ interface User {
   email: string;
 }
 
-const [seats, setSeats] = useState<string[]>([]);
-// useFetch<Movie[]>: dữ liệu lấy về là một mảng Movie
-const movies = useFetch<Movie[]>('/data/movies.json');
+const seats = useSelector((state: RootState) => state.seats);
+const offers = useFetch<Offer[]>('/data/offers.json');
 ```
 
 **Chú ý:** `interface` chỉ kiểm tra kiểu trong lúc viết/biên dịch; JSON đọc qua `fetch` vẫn là dữ liệu bên ngoài và chưa được validate runtime trong demo này.
@@ -107,8 +106,8 @@ Các file **mới**:
 | File | Chức năng |
 | --- | --- |
 | `src/components/SeatMap.tsx` | Chọn ghế theo sức chứa phòng, hiển thị ghế đã được đặt thử |
-| `src/components/CountdownTimer.tsx` | Bộ đếm 5 phút, hết giờ cần bắt đầu lại |
-| `src/components/ProtectedRoute.tsx` | Điều hướng nếu chưa đăng nhập hoặc chưa bật chế độ Admin demo |
+| `src/components/CountdownTimer.tsx` | Bộ đếm 5 phút, hết giờ trở về trang phim |
+| `src/components/ProtectedRoute.tsx` | Điều hướng nếu chưa đăng nhập hoặc thiếu quyền Admin |
 | `src/components/AdminNav.tsx` | Menu điều hướng khu vực quản trị |
 | `src/pages/Register.tsx` | Form đăng ký demo, kiểm tra email và mật khẩu nhập lại |
 | `src/pages/admin/Dashboard.tsx` | Thống kê vé và doanh thu mô phỏng |
@@ -119,53 +118,16 @@ Các file **mới**:
 
 **Trang đã sửa:** `App.tsx`, `main.tsx`, `types.ts`, `AppContext.tsx`, `Booking.tsx`, `Home.tsx`, `Movies.tsx`, `MovieDetail.tsx`, `Cinemas.tsx`, `Login.tsx`, `Layout.tsx` và `styles.css`.
 
-### Chạy nhanh trên Windows / VS Code
+### Chạy trên Windows và thử Admin
 
-**ZIP này đã được đóng gói không có thư mục cha lồng thêm.** Giải nén vào thư mục riêng (ví dụ `C:\Users\LENOVO\Downloads\cgv-react-typescript-admin`). Mở chính thư mục **có `package.json`** trong VS Code.
+Từ thư mục gốc, làm theo [README của nhóm](../README.md) để khởi tạo lịch thử nghiệm,
+tạo tài khoản và chạy cả hai phần. Mở `/admin/phim`, `/admin/phong` và
+`/admin/suat-chieu` để quản lý dữ liệu. Mỗi phòng thuộc một rạp.
+Giờ tham khảo trên phim chỉ dùng để hiển thị. Muốn bán vé phải tạo suất cụ thể.
 
-```powershell
-npm.cmd install
-npm.cmd run dev
-```
+### Đồng bộ ghế
 
-Lệnh kiểm tra nếu npm đã cài xong:
-
-```powershell
-npm.cmd run check
-npm.cmd run build
-npm.cmd test
-```
-
-### Cách thử Admin demo
-
-1. Vào **Đăng nhập** (`/dang-nhap`).
-2. Nhập tên, email hợp lệ, mật khẩu demo từ 6 ký tự (không dùng mật khẩu thật).
-3. Đánh dấu **Bật vai trò Admin demo**, rồi bấm đăng nhập.
-4. Chọn **Quản trị** ở thanh menu hoặc mở `/admin`.
-5. Thử thêm phim ở `/admin/phim`, phòng ở `/admin/phong`, lịch ở `/admin/suat-chieu`.
-6. Quay về `/phim` để kiểm tra phim mới; vào đặt vé để kiểm tra giờ chiếu.
-
-Muốn thử đăng ký thành viên thường, **Đăng xuất** rồi vào `/dang-ky`.
-
-### Đặc điểm dữ liệu demo
-
-- Phim và rạp mặc định được tải từ `public/data/*.json` qua `fetch`.
-- Các thay đổi trong Admin, thông tin người dùng và vé được lưu bằng **localStorage** trên trình duyệt hiện tại.
-- Nếu chưa xếp suất chiếu riêng cho phim + rạp + ngày đó, trang đặt vé tiếp tục hiển thị khung giờ mặc định của phim. Khi xếp suất chiếu riêng, khung giờ Admin sẽ được ưu tiên.
-- Phòng mẫu ban đầu được tạo từ số lượng phòng có trong dữ liệu rạp. Sức chứa cho sơ đồ ghế tối đa 260 ghế.
-- **Đăng ký/đăng nhập/role Admin chỉ là mô phỏng frontend**, không xác thực mật khẩu, không có hệ thống phân quyền phía server. Không sử dụng với dữ liệu người dùng thật.
-- **Đếm ngược và giữ ghế không đồng bộ giữa các máy**, không có thanh toán, email hay vé thật. Thống kê doanh thu chỉ là tổng giá trị vé demo đã lưu trong trình duyệt.
-- Để trở về dữ liệu mặc định, vào DevTools > Application > Local Storage và xóa các key bắt đầu bằng `cgv_` của trang demo (việc này cũng xóa vé và đăng nhập demo).
-
-### Đẩy lên GitHub nhóm mà không ghi đè code người khác
-
-Sao chép **nội dung bên trong** thư mục mã nguồn mới vào bản clone mới nhất của repository, nên tạo nhánh riêng:
-
-```powershell
-git switch -c cgv-typescript-admin
-git add .
-git commit -m "Add CGV TypeScript admin and booking features"
-git push -u origin cgv-typescript-admin
-```
-
-Sau đó tạo Pull Request về nhánh `main`. Không dùng `git push --force` với repository chung.
+Trang đặt vé đọc trạng thái từ API mỗi 15 giây và khi cửa sổ nhận lại tiêu điểm.
+Bộ đếm giới hạn thời gian chọn ghế trên giao diện. Máy chủ xác nhận ghế khi gửi đơn.
+Nếu có người mua trước, API trả 409 cùng danh sách ghế đã bán.
+Khi hết 5 phút, ứng dụng xóa lựa chọn và trở về trang phim. Nút bắt đầu lại mở suất vừa xem.

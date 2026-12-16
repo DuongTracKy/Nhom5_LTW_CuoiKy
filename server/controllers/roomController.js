@@ -4,7 +4,7 @@ const Showtime = require('../models/Showtime');
 const Booking = require('../models/Booking');
 
 const Cinema = require('../models/Cinema');
-const { guard, roomKey } = require('../services/writeGuard');
+const { guard, roomKey, cinemaKey } = require('../services/writeGuard');
 
 const MAX_ROWS = 26;
 const MAX_COLS = 30;
@@ -159,7 +159,8 @@ const deleteRoom = async (req, res, next) => {
 };
 
 module.exports = {
-  getRooms, createRoom,
-  updateRoom: guard(req => [roomKey(req.params.id)], updateRoom),
+  getRooms,
+  createRoom: guard(req => [cinemaKey(req.body.cinemaId)], createRoom),
+  updateRoom: guard(req => [roomKey(req.params.id), cinemaKey(req.body.cinemaId)], updateRoom),
   deleteRoom: guard(req => [roomKey(req.params.id)], deleteRoom),
 };

@@ -87,7 +87,7 @@ export default function MyTickets() {
                     <span
                       className={`ticket-status-badge ${ticket.status === 'cancelled' ? 'ticket-status-cancelled' : ''}`}
                     >
-                      {ticket.status === 'cancelled' ? 'Đã hủy' : 'Đã thanh toán'}
+                      {ticket.status === 'cancelled' ? 'Đã hủy' : 'Đã xác nhận'}
                     </span>
                   </div>
                   <h2>{snapshot?.movieTitle || movie?.title || (st ? `Phim #${st.movieId}` : 'Suất chiếu')}</h2>
@@ -113,7 +113,7 @@ export default function MyTickets() {
                     <span>💺 {ticket.seats.join(', ')}</span>
                   </div>
                   <p className="ticket-total">
-                    Tổng thanh toán: <strong>{formatPrice(ticket.totalPrice)}</strong>
+                    Tổng tiền vé: <strong>{formatPrice(ticket.totalPrice)}</strong>
                   </p>
 
                   {ticket.status === 'paid' && (
@@ -161,7 +161,7 @@ export default function MyTickets() {
                   <small>
                     {ticket.status === 'cancelled'
                       ? 'Vé đã hủy hiệu lực'
-                      : 'Xuất trình tại quầy vé'}
+                      : 'Vé mô phỏng • Không dùng tại rạp'}
                   </small>
                 </div>
               </article>

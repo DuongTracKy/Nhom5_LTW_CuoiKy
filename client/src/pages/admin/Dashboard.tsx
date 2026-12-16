@@ -9,6 +9,8 @@ import { formatPrice } from '../../utils/booking';
 
 export default function Dashboard() {
   const { movies, cinemas, rooms, showtimes } = useCatalog();
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
   const [stats, setStats] = useState<RevenueStats | null>(null);
   const [recentBookings, setRecentBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,10 +22,11 @@ export default function Dashboard() {
       setError('');
       const [statsData, bookingsData] = await Promise.all([
         bookingService.getRevenueStats(),
-        bookingService.getAllBookings(),
+        bookingService.getBookingsPage(page),
       ]);
       setStats(statsData);
-      setRecentBookings(bookingsData);
+      setRecentBookings(bookingsData.items);
+      setHasNext(bookingsData.hasNext);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải thống kê doanh thu.');
     } finally {
@@ -33,7 +36,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     void loadDashboard();
-  }, []);
+  }, [page]);
 
   return (
     <div className="container page-section">
@@ -57,7 +60,7 @@ export default function Dashboard() {
             <article><span>🕒 Suất chiếu</span><strong>{showtimes.length}</strong></article>
             <article><span>🎟 Vé đã bán</span><strong>{stats?.totalTickets ?? 0}</strong></article>
             <article>
-              <span>💰 Doanh thu thực tế</span>
+              <span>💰 Doanh thu mô phỏng</span>
               <strong className="admin-money">{formatPrice(stats?.totalRevenue ?? 0)}</strong>
             </article>
           </div>
@@ -77,7 +80,7 @@ export default function Dashboard() {
           <section className="admin-panel">
             <h2>Doanh thu theo phim</h2>
             {!stats?.revenueByMovie.length ? (
-              <p>Chưa có giao dịch đặt vé nào được thanh toán.</p>
+              <p>Chưa có vé được xác nhận.</p>
             ) : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
@@ -126,7 +129,7 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recentBookings.slice(0, 12).map(booking => {
+                    {recentBookings.map(booking => {
                       const st =
                         booking.showtimeId && typeof booking.showtimeId === 'object'
                           ? (booking.showtimeId as PopulatedShowtime)
@@ -154,7 +157,7 @@ export default function Dashboard() {
                             <span
                               className={`ticket-status-badge ${booking.status === 'cancelled' ? 'ticket-status-cancelled' : ''}`}
                             >
-                              {booking.status === 'cancelled' ? 'Đã hủy' : 'Đã thanh toán'}
+                              {booking.status === 'cancelled' ? 'Đã hủy' : 'Đã xác nhận'}
                             </span>
                           </td>
                           <td><strong>{formatPrice(booking.totalPrice)}</strong></td>
@@ -165,6 +168,11 @@ export default function Dashboard() {
                 </table>
               </div>
             )}
+            {(page > 1 || hasNext) && <nav className="admin-actions" aria-label="Phân trang đơn vé">
+              <button className="btn btn-outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+              <span>Trang {page}</span>
+              <button className="btn btn-outline" disabled={!hasNext} onClick={() => setPage(page + 1)}>Trang sau</button>
+            </nav>}
           </section>
         </>
       )}

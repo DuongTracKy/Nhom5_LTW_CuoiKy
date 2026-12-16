@@ -4,6 +4,40 @@
 Sử dụng ThemovieDB API và Rest API.
 Phim rất hoài niệm từ xưa tới nay
 
+## Chạy bản mô phỏng tại máy
+
+Dùng Node.js 22 hoặc 24, npm và MongoDB cục bộ. Từ thư mục gốc chạy
+`npm ci --prefix server` và `npm ci --prefix client`. Trong `server/.env`,
+điền các biến theo `server/.env.example`. Chỉ dùng database thử nghiệm.
+Tạo lịch theo mục **Khởi tạo lịch chiếu thử nghiệm** bên dưới trước khi mở API.
+Vé được xác nhận ngay khi đặt thành công, không cần thanh toán.
+
+| Vai trò | Cách dùng trên database thử nghiệm |
+| --- | --- |
+| Khách | Mở `/phim`, tìm phim, lọc ngày và xem lịch. Không cần tài khoản. |
+| Thành viên | Tại `/dang-ky`, tạo tài khoản như `viewer@example.test` với mật khẩu riêng từ 6 ký tự. |
+| Admin | Đặt `ADMIN_PASSCODE` riêng trong biến môi trường backend trước khi khởi động. Khi chưa có Admin, vào `/dang-nhap`, chọn thiết lập quản trị viên đầu tiên, tạo tài khoản như `admin@example.test` bằng mã này. Sau đó đăng nhập bằng email và mật khẩu đã chọn. |
+
+Tài khoản do người chạy tạo, không có mật khẩu dùng chung trong repository.
+Chạy `npm --prefix server start` và `npm --prefix client run dev` ở hai terminal.
+Mặc định Vite dùng proxy `/api` tới cổng 5000. Nếu cổng đã bận, dùng một cổng
+khác cho `PORT` của API, đặt `CLIENT_URL` đúng origin của frontend và đặt
+`VITE_API_URL` ở frontend bằng URL của API cục bộ kèm `/api`.
+Có thể dùng `npm --prefix client run dev -- --host 127.0.0.1 --port 5174 --strictPort`
+để cố định cổng frontend. Kiểm tra `/api/health` và truy cập `/phim`.
+Các suất mẫu bắt đầu từ ngày mai nên có thể nằm trong nhóm **Sắp chiếu**.
+
+### Kiểm tra nhanh
+
+Chọn suất, đăng nhập, chọn ghế thường và VIP rồi xác nhận. Kiểm tra lịch sử vé và
+thử hủy trước giờ chiếu ít nhất 2 tiếng. Admin xem thống kê tại `/admin`.
+`GET /api/bookings?page=1&limit=12` trả danh sách đơn phân trang cho Admin,
+với giới hạn 50 đơn mỗi trang. Gọi không có tham số vẫn trả mảng như trước.
+
+MongoDB cục bộ ở chế độ phát triển dùng xác nhận ghi nhật ký để giảm nguy cơ mất
+thay đổi mới nhất khi tắt tiến trình đột ngột. Cấu hình này không áp dụng cho Vercel
+hoặc Production. Các kiểm thử dừng mongod chỉ sử dụng tiến trình riêng do test tạo.
+
 ## Deploy full-stack lên Vercel
 
 Frontend và API được deploy thành **hai Vercel project** trong cùng repository:
@@ -14,6 +48,7 @@ Frontend và API được deploy thành **hai Vercel project** trong cùng repos
    - `MONGO_URI`: connection string của MongoDB Atlas.
    - `JWT_SECRET`: secret dài, ngẫu nhiên; không commit giá trị này vào repository.
    - `NODE_ENV`: `production`.
+   - `CLIENT_URL` là origin frontend được phép truy cập API.
    Deploy backend, rồi lấy URL của project (ví dụ `https://cinema-api.vercel.app`).
 3. Import cùng repository thành Vercel project thứ hai, đặt **Root Directory** là
    `client`. Đặt **Build Command** là `npm run build`, **Output Directory** là
@@ -53,7 +88,7 @@ Sau khi sửa danh mục gốc trong `client/public/data`, chạy
 
 ### Kiểm thử và Preview
 
-Chạy `npm --prefix client run build`, `npm --prefix client test`,
+Chạy `npm --prefix client run check`, `npm --prefix client run build`, `npm --prefix client test`,
 `npm --prefix server test` và `npm --prefix client run test:e2e`.
 Kiểm thử dùng mongod riêng qua mongodb-memory-server-core và Microsoft Edge.
 Có thể đặt `MONGOMS_SYSTEM_BINARY` tới mongod có sẵn trên máy.

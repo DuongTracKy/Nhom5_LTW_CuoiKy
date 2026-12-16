@@ -8,6 +8,7 @@ import type {
   UpdateMoviePayload,
 } from '../types/index';
 import { ApiError, api } from './api';
+import { normalizeRoom } from './roomService';
 
 function normalizeShowtime(raw: Showtime): Showtime {
   const rawRoomId =
@@ -17,18 +18,7 @@ function normalizeShowtime(raw: Showtime): Showtime {
         ''
       : String(raw.roomId || '');
 
-  const normalizedRoom = raw.room
-    ? {
-        id: raw.room.id || raw.room._id || rawRoomId,
-        _id: raw.room._id || raw.room.id || rawRoomId,
-        name: raw.room.name,
-        cinemaId: raw.room.cinemaId,
-        capacity: raw.room.capacity,
-        rows: Number(raw.room.rows),
-        cols: Number(raw.room.cols),
-        vipRows: Array.isArray(raw.room.vipRows) ? raw.room.vipRows.map(Number) : [],
-      }
-    : null;
+  const normalizedRoom = raw.room ? normalizeRoom(raw.room, rawRoomId) : null;
 
   return {
     id: raw.id || raw._id || '',
@@ -80,6 +70,10 @@ export async function getMovieById(id: string): Promise<Movie> {
   return api.get<Movie>('/movies/' + encodeURIComponent(id));
 }
 
+export function deleteCinema(id: string) {
+  return api.delete<void>('/cinemas/' + encodeURIComponent(id));
+}
+
 export async function getShowtimes(params?: {
   movieId?: string;
   date?: string;
@@ -106,17 +100,8 @@ export async function getShowtimeDetail(id: string, signal?: AbortSignal): Promi
   return {
     version: res.version,
     showtime: normalizeShowtime(res.showtime),
-    room: {
-      id: res.room.id || res.room._id || '',
-      _id: res.room._id || res.room.id,
-      name: res.room.name,
-      cinemaId: res.room.cinemaId,
-      capacity: res.room.capacity,
-      rows: Number(res.room.rows),
-      cols: Number(res.room.cols),
-      vipRows: Array.isArray(res.room.vipRows) ? res.room.vipRows.map(Number) : [],
-    },
-    bookedSeats: Array.isArray(res.bookedSeats) ? res.bookedSeats : [],
+    room: normalizeRoom(res.room),
+    bookedSeats: res.bookedSeats,
   };
 }
 

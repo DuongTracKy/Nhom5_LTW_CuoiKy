@@ -21,7 +21,6 @@ interface AppContextValue {
   setupAdmin: (payload: AdminSetupPayload) => Promise<User>;
   logout: () => Promise<void>;
   refreshTickets: () => Promise<void>;
-  refreshAdminStatus: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -96,26 +95,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshTickets();
   }, [refreshTickets]);
 
-  async function login(email: string, password: string): Promise<User> {
-    const res = await authService.login(email, password);
+  async function startSession(request: Promise<{ user: User }>): Promise<User> {
+    const { user } = await request;
     setMyTickets([]);
-    setUser(res.user);
-    return res.user;
+    setUser(user);
+    return user;
   }
 
-  async function register(name: string, email: string, password: string): Promise<User> {
-    const res = await authService.register(name, email, password);
-    setMyTickets([]);
-    setUser(res.user);
-    return res.user;
-  }
-
-  async function setupAdmin(payload: AdminSetupPayload): Promise<User> {
-    const res = await authService.setupFirstAdmin(payload);
-    setMyTickets([]);
-    setUser(res.user);
+  async function setupAdmin(payload: AdminSetupPayload) {
+    const admin = await startSession(authService.setupFirstAdmin(payload));
     await refreshAdminStatus();
-    return res.user;
+    return admin;
   }
 
   async function logout(): Promise<void> {
@@ -140,12 +130,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ticketsLoading,
         ticketError,
         adminStatus,
-        login,
-        register,
+        login: (email, password) => startSession(authService.login(email, password)),
+        register: (name, email, password) => startSession(authService.register(name, email, password)),
         setupAdmin,
         logout,
         refreshTickets,
-        refreshAdminStatus,
       }}
     >
       {children}

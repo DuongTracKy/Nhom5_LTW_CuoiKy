@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { isValidEmail } from '../utils/booking';
 
 export default function Register() {
   const { register } = useApp();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +26,7 @@ export default function Register() {
       setLoading(true);
       setError('');
       await register(name, email, password);
-      navigate('/', { replace: true });
+      navigate(state?.from || '/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng ký thất bại.');
     } finally {
@@ -85,7 +86,7 @@ export default function Register() {
             {loading ? 'Đang xử lý...' : 'Đăng ký →'}
           </button>
         </form>
-        <p>Đã có tài khoản? <Link to="/dang-nhap">Đăng nhập</Link></p>
+        <p>Đã có tài khoản? <Link to="/dang-nhap" state={state}>Đăng nhập</Link></p>
       </div>
     </div>
   );

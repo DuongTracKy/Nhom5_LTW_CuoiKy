@@ -4,17 +4,18 @@ import { useCatalog } from '../context/CatalogContext';
 const blank = { id: '', name: '', address: '', city: '', rooms: 0 };
 
 export default function CinemaEditor() {
-  const { cinemas, saveCinema } = useCatalog();
+  const { cinemas, saveCinema, deleteCinema } = useCatalog();
   const [draft, setDraft] = useState(blank);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function save(remove = false) {
+    if (remove && !window.confirm('Xóa rạp ' + draft.name + '?')) return;
     setSaving(true);
     try {
-      await saveCinema(draft);
-      setMessage('Đã lưu thông tin rạp.');
+      if (remove) await deleteCinema(draft.id);
+      else await saveCinema(draft);
+      setMessage(remove ? 'Đã xóa rạp.' : 'Đã lưu thông tin rạp.');
       setDraft(blank);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể lưu rạp.');
@@ -26,7 +27,7 @@ export default function CinemaEditor() {
   return (
     <details className="admin-panel">
       <summary>Quản lý rạp ({cinemas.length})</summary>
-      <form onSubmit={submit}>
+      <form onSubmit={(event: FormEvent) => { event.preventDefault(); void save(); }}>
         <div className="admin-form-grid">
           <label className="form-label">Chọn rạp cần sửa
             <select value={draft.id} onChange={e => {
@@ -48,6 +49,8 @@ export default function CinemaEditor() {
           </label>
         </div>
         <button className="btn btn-primary" disabled={saving}>Lưu rạp</button>
+        {draft.id && <button type="button" className="btn btn-outline admin-danger" disabled={saving}
+          onClick={() => void save(true)}>Xóa rạp</button>}
         <p role="status">{message}</p>
       </form>
     </details>

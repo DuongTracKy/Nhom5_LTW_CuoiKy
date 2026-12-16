@@ -1,5 +1,7 @@
 export const timeZone = 'Asia/Ho_Chi_Minh';
 
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone });
+
 export function cinemaDate(value: string | Date): string {
-  return new Date(value).toLocaleDateString('sv-SE', { timeZone });
+  return dateFormatter.format(new Date(value));
 }

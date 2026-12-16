@@ -61,4 +61,5 @@ function guard(keys, handler) {
   };
 }
 
-module.exports = { guard, roomKey, slotKey, movieKey };
+const cinemaKey = id => 'cinema:' + String(id).trim();
+module.exports = { guard, roomKey, slotKey, movieKey, cinemaKey };

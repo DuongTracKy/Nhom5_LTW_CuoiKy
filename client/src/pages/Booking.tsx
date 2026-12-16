@@ -11,7 +11,10 @@ import { useCatalog } from '../context/CatalogContext';
 import { ApiError } from '../services/api';
 import * as bookingService from '../services/bookingService';
 import * as movieService from '../services/movieService';
-import type { Room, Showtime } from '../types/index';
+import { useDispatch, useSelector } from 'react-redux';
+import { clear, excludeSold, seatLimit, toggle, type RootState } from '../store/seats';
+import type { ShowtimeDetailResponse } from '../types/index';
+import useUpcomingShows from '../hooks/useUpcomingShows';
 import { cinemaDate, timeZone } from '../utils/cinemaTime';
 import { formatPrice, isValidPhone } from '../utils/booking';
 
@@ -37,17 +40,11 @@ export default function Booking() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, refreshTickets } = useApp();
-  const { movies, showtimes, rooms, cinemas, loading, error, retry } = useCatalog();
+  const { movies, rooms, cinemas, loading, error, retry } = useCatalog();
   const navigate = useNavigate();
 
   const [phone, setPhone] = useState('');
-  const upcoming = useMemo(
-    () =>
-      showtimes
-        .filter(st => st.movieId === id && cinemas.some(c => c.id === st.room?.cinemaId) && new Date(st.startTime).getTime() > Date.now())
-        .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()),
-    [showtimes, cinemas, id]
-  );
+  const upcoming = useUpcomingShows(id);
 
   const queryShowtimeId = searchParams.get('showtimeId') || '';
   const requested = upcoming.find(st => st.id === queryShowtimeId);
@@ -59,17 +56,22 @@ export default function Booking() {
   const movieShowtimes = inCinema.filter(st => cinemaDate(st.startTime) === date);
   const selectedShowtimeId = requested?.id || movieShowtimes[0]?.id || '';
 
-  const [detailShowtime, setDetailShowtime] = useState<Showtime | null>(null);
-  const [detailRoom, setDetailRoom] = useState<Room | null>(null);
-  const [bookedSeats, setBookedSeats] = useState<string[]>([]);
+  const [details, setDetails] = useState<ShowtimeDetailResponse | null>(null);
+  const { showtime: detailShowtime, room: activeRoom, bookedSeats = [] } =
+    details?.showtime.id === selectedShowtimeId ? details : {};
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
 
-  const [seats, setSeats] = useState<string[]>([]);
+  const dispatch = useDispatch();
+  const seats = useSelector((state: RootState) => state.seats);
+  const vipRows = activeRoom?.vipRows ?? [];
+  const regularPrice = detailShowtime?.price ?? 0;
+  const vipPrice = detailShowtime?.vipPrice ?? regularPrice;
+  const estimatedTotal = useMemo(() => seats.reduce(
+    (sum, seat) => sum + (isVipSeat(seat, vipRows) ? vipPrice : regularPrice), 0
+  ), [seats, vipRows, regularPrice, vipPrice]);
   const [errorText, setErrorText] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [timerKey, setTimerKey] = useState(0);
-  const [expired, setExpired] = useState(false);
 
   const version = useRef('');
   const requestId = useRef(0);
@@ -83,9 +85,7 @@ export default function Booking() {
     if (!stId) {
       setDetailError('');
       setDetailLoading(false);
-      setDetailShowtime(null);
-      setDetailRoom(null);
-      setBookedSeats([]);
+      setDetails(null);
       return;
     }
     try {
@@ -99,16 +99,14 @@ export default function Booking() {
       }
       setDetailError('');
       if (version.current && version.current !== detail.version) {
-        setSeats([]);
+        dispatch(clear());
         setErrorText('Suất chiếu hoặc giá đã thay đổi. Vui lòng chọn lại ghế.');
       }
       version.current = detail.version;
       const conflicts = chosen.current.filter(seat => detail.bookedSeats.includes(seat));
       if (conflicts.length) setErrorText('Ghế đã có người đặt: ' + conflicts.join(', '));
-      setSeats(prev => prev.filter(seat => !detail.bookedSeats.includes(seat)));
-      setDetailShowtime(detail.showtime);
-      setDetailRoom(detail.room);
-      setBookedSeats(detail.bookedSeats);
+      dispatch(excludeSold(detail.bookedSeats));
+      setDetails(detail);
     } catch (err) {
       if (requestId.current !== current) return;
       setDetailError(err instanceof Error ? err.message : 'Không thể tải sơ đồ ghế suất chiếu.');
@@ -118,17 +116,13 @@ export default function Booking() {
         setDetailLoading(false);
       }
     }
-  }, [cinemaId, date, id]);
+  }, [cinemaId, date, id, dispatch]);
 
   useEffect(() => {
-    setSeats([]);
+    dispatch(clear());
     setErrorText('');
-    setExpired(false);
-    setTimerKey(n => n + 1);
     version.current = '';
-    setDetailShowtime(null);
-    setDetailRoom(null);
-    setBookedSeats([]);
+    setDetails(null);
     void loadShowtimeDetail(selectedShowtimeId);
     if (!selectedShowtimeId) return;
     const refresh = () => {
@@ -137,13 +131,14 @@ export default function Booking() {
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     return () => {
+      dispatch(clear());
       ++requestId.current;
       pending.current?.abort();
       pending.current = null;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [selectedShowtimeId, loadShowtimeDetail]);
+  }, [selectedShowtimeId, loadShowtimeDetail, dispatch]);
 
   if (!user) {
     return (
@@ -165,34 +160,25 @@ export default function Booking() {
     );
   }
 
-  const activeShowtime = detailShowtime || movieShowtimes.find(st => st.id === selectedShowtimeId) || null;
-  const activeRoom =
-    detailRoom ||
-    (activeShowtime ? rooms.find(r => r.id === activeShowtime.roomId) || activeShowtime.room || null : null);
-
-  const vipRows = activeRoom?.vipRows || [];
-  const regularPrice = activeShowtime?.price ?? movie.price;
-  const vipPrice = activeShowtime?.vipPrice ?? regularPrice;
-
-  const estimatedTotal = seats.reduce(
-    (sum, seat) => sum + (isVipSeat(seat, vipRows) ? vipPrice : regularPrice),
-    0
-  );
+  const activeShowtime = detailShowtime ?? movieShowtimes.find(st => st.id === selectedShowtimeId);
 
   function selectShowtime(stId: string) {
     setSearchParams({ showtimeId: stId }, { replace: true });
   }
 
   function toggleSeat(seat: string) {
-    if (expired || bookedSeats.includes(seat)) return;
-    setSeats(prev => {
-      if (prev.includes(seat)) return prev.filter(item => item !== seat);
-      if (prev.length >= 8) {
-        setErrorText('Chỉ được chọn tối đa 8 ghế mỗi lần đặt.');
-        return prev;
-      }
-      setErrorText('');
-      return [...prev, seat].sort();
+    if (submitting || bookedSeats.includes(seat)) return;
+    if (!seats.includes(seat) && seats.length >= seatLimit) {
+      return setErrorText(`Chỉ được chọn tối đa ${seatLimit} ghế mỗi lần đặt.`);
+    }
+    setErrorText('');
+    dispatch(toggle(seat));
+  }
+
+  function expireSelection() {
+    dispatch(clear());
+    if (!submitting) navigate('/phim/' + id, {
+      replace: true, state: { expiredShowtime: selectedShowtimeId },
     });
   }
 
@@ -200,7 +186,6 @@ export default function Booking() {
     event.preventDefault();
     if (submitting || detailLoading || detailError || detailShowtime?.id !== selectedShowtimeId) return;
     if (!activeShowtime) return setErrorText('Hiện chưa có suất chiếu khả dụng để đặt.');
-    if (expired) return setErrorText('Đã hết thời gian chọn ghế. Hãy bắt đầu lại.');
     if (!isValidPhone(phone)) return setErrorText('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.');
     if (seats.length === 0) return setErrorText('Hãy chọn ít nhất một ghế.');
 
@@ -218,7 +203,7 @@ export default function Booking() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setErrorText(err.message);
-        setSeats([]);
+        dispatch(clear());
         await loadShowtimeDetail(activeShowtime.id);
       } else {
         setErrorText(err instanceof Error ? err.message : 'Đặt vé thất bại. Vui lòng thử lại.');
@@ -282,7 +267,7 @@ export default function Booking() {
                   );
                 })}
               </div>
-              {activeShowtime && (
+              {detailShowtime && (
                 <p className="muted" style={{ marginTop: 12 }}>
                   Giá ghế thường: <strong>{formatPrice(regularPrice)}</strong> · Giá ghế VIP: <strong>{formatPrice(vipPrice)}</strong>
                 </p>
@@ -291,25 +276,7 @@ export default function Booking() {
 
             <section className="booking-step">
               <h2><span>2</span> Chọn ghế ({activeRoom?.name || 'Đang tải phòng'})</h2>
-              <CountdownTimer key={timerKey} onExpire={() => { setExpired(true); setSeats([]); }} />
-              {expired && (
-                <p className="form-error" role="alert">
-                  Hết 5 phút chọn ghế.{' '}
-                  <button
-                    className="inline-button"
-                    type="button"
-                    onClick={() => {
-                      setExpired(false);
-                      setTimerKey(n => n + 1);
-                      setSeats([]);
-                      setErrorText('');
-                      void loadShowtimeDetail(selectedShowtimeId);
-                    }}
-                  >
-                    Bắt đầu lại
-                  </button>
-                </p>
-              )}
+              <CountdownTimer key={selectedShowtimeId} onExpire={expireSelection} />
               {detailLoading ? (
                 <Loading />
               ) : detailError ? (
@@ -320,7 +287,7 @@ export default function Booking() {
                 activeRoom.cols === 10 && !vipRows.length ? (
                   <SeatMap capacity={activeRoom.capacity ?? activeRoom.rows * 10}
                     selectedSeats={seats} occupiedSeats={bookedSeats} onToggle={toggleSeat}
-                    disabled={expired || submitting} />
+                    disabled={submitting} />
                 ) : (
                   <MatrixSeatMap
                     capacity={activeRoom.capacity}
@@ -330,7 +297,7 @@ export default function Booking() {
                     selectedSeats={seats}
                     occupiedSeats={bookedSeats}
                     onToggle={toggleSeat}
-                    disabled={expired || submitting}
+                    disabled={submitting}
                   />
                 )
               ) : (
@@ -352,7 +319,7 @@ export default function Booking() {
               <button
                 className="btn btn-primary btn-large"
                 type="submit"
-                disabled={expired || submitting || detailLoading || !!detailError || !activeShowtime || !seats.length}
+                disabled={submitting || detailLoading || !!detailError || !activeShowtime || !seats.length}
               >
                 {submitting ? 'Đang xử lý đặt vé...' : 'Xác nhận đặt vé →'}
               </button>
