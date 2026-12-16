@@ -9,6 +9,9 @@ const test = require('node:test');
 const serverRequire = createRequire(resolve(__dirname, '../../server/package.json'));
 const { MongoMemoryServer } = serverRequire('mongodb-memory-server-core');
 const mongoose = serverRequire('mongoose');
+delete process.env.CGV_CATALOG_DIR;
+delete process.env.MONGO_URI;
+delete process.env.VERCEL;
 const { connectDB } = serverRequire('./config/db');
 const app = serverRequire('./server');
 

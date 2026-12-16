@@ -1,5 +1,5 @@
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || '/api';
+  import.meta.env.VITE_API_URL?.trim() || '/api';
 
 const sessionKey = 'cgv_session';
 let inMemoryAuthToken = sessionStorage.getItem(sessionKey);
@@ -120,6 +120,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     );
   }
 
+  if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
+    throw new ApiError('API trả về HTML. Kiểm tra VITE_API_URL và routing.', response.status, 'INVALID_RESPONSE');
+  }
   const payload = await parseResponseBody(response);
 
   if (!response.ok) {

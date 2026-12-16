@@ -4,8 +4,9 @@ const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const mongoose = require('mongoose');
+delete process.env.CGV_CATALOG_DIR;
+delete process.env.MONGO_URI;
 const app = require('../server');
-const { connectDB } = require('../config/db');
 
 test('CGV API with isolated MongoDB', async t => {
   const mongo = await MongoMemoryServer.create();
@@ -30,8 +31,7 @@ test('CGV API with isolated MongoDB', async t => {
     return { status: response.status, data: response.status === 204 ? null : await response.json() };
   }
 
-  await api('POST', '/bookings', null, {}, 503);
-  await connectDB();
+  await api('POST', '/bookings', null, {}, 401);
   const account = name => ({ name, email: name + '@example.test', password });
   await api('POST', '/auth/admin-setup', null, account('denied'), 403);
   const attempts = await Promise.all(['admin', 'second'].map(name =>
@@ -73,9 +73,8 @@ test('CGV API with isolated MongoDB', async t => {
   const stats = async () => (await api('GET', '/bookings/stats', admin, undefined, 200)).data;
   assert.equal((await stats()).totalRevenue, 190000);
   await mongoose.disconnect();
-  await api('GET', '/showtimes/' + showtimeId, null, undefined, 503);
-  assert.equal((await reserve(other, ['C1'])).status, 503);
-  await connectDB();
+  // The next request reconnects without a call from the local listener.
+  await api('GET', '/showtimes/' + showtimeId, null, undefined, 200);
   const seats = async () => (await api('GET', '/showtimes/' + showtimeId)).data.bookedSeats;
   assert.deepEqual(await seats(), ['A1', 'B1']);
   assert.equal((await api('GET', '/bookings/my-tickets', owner)).data.length, 1);
