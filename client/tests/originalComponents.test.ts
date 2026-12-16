@@ -7,7 +7,7 @@ import SeatMap from '../src/components/SeatMap';
 import MatrixSeatMap from '../src/components/MatrixSeatMap';
 import CountdownTimer from '../src/components/CountdownTimer';
 import AdminNav from '../src/components/AdminNav';
-import MovieCard from '../src/components/MovieCard';
+import MovieCard, { MoviePoster } from '../src/components/MovieCard';
 import OfferCard from '../src/components/OfferCard';
 import { Loading, ErrorMessage } from '../src/components/Status';
 import { readFileSync } from 'node:fs';
@@ -34,4 +34,15 @@ test('original timer, navigation, loading, poster and offers still render', () =
     h(MovieCard, { movie }), h(OfferCard, { offer }), h(Loading), h(ErrorMessage, { message: 'retry', onRetry() {} })));
   for (const part of ['/admin/phong', '/admin/suat-chieu', '/admin/phim', '/dat-ve/' + movie.id,
     '/uu-dai/' + offer.id, 'poster-orbit', 'poster-emoji', 'spinner', 'Thử lại']) assert.ok(html.includes(part));
+});
+
+test('all 27 films supply a poster for the booking summary with the original fallback', () => {
+  const films = JSON.parse(readFileSync(new URL('../public/data/movies.json', import.meta.url), 'utf8'));
+  assert.equal(films.length, 27);
+  for (const movie of films) {
+    const html = render(h(MoviePoster, { movie, showImage: true }));
+    assert.equal(new URL(movie.poster_url).protocol, 'https:');
+    assert.ok(html.includes('src="' + movie.poster_url + '"'), movie.title);
+    assert.match(html, /poster-emoji/);
+  }
 });

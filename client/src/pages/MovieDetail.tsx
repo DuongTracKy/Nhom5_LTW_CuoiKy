@@ -81,7 +81,7 @@ export default function MovieDetail() {
           <p className="eyebrow">THÔNG TIN PHIM</p>
           <h1>{movie.title}</h1>
           <p className="detail-tagline">{movie.tagline}</p>
-          <div className="movie-tags"><span>⭐ {movie.rating}/10</span><span>{movie.age}</span><span>{movie.duration} phút</span></div>
+          <div className="movie-tags">{movie.rating > 0 && <span>⭐ {movie.rating}/10</span>}<span>{movie.age}</span><span>{movie.duration} phút</span></div>
           <dl className="movie-metadata">
             <div><dt>Thể loại</dt><dd>{movie.genre}</dd></div>
             <div><dt>Khởi chiếu</dt><dd>{movie.release.split('-').reverse().join('/')}</dd></div>

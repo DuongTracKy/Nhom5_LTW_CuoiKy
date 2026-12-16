@@ -35,10 +35,12 @@ test('demo week is repeatable and preserves existing records', async t => {
   const slots = db.collection('showtimes');
   const cinemas = db.collection('cinemas');
   const movies = require('../config/catalog').movies;
-  assert.equal(movies.length, 25);
+  const previews = new Set(['tt21357150', 'tt31378509']);
+  assert.equal(movies.length, 27);
+  assert.equal(movies.filter(m => !previews.has(m.id)).length, 25);
   await cinemas.insertOne({ _id: 'rap-ha-noi', name: 'Custom cinema' });
   const first = await seed(uri);
-  assert.deepEqual([first.cinemas, first.rooms, first.showtimes], [2, 9, 243]);
+  assert.deepEqual([first.cinemas, first.rooms, first.showtimes], [2, 9, 249]);
   assert.equal(await cinemas.countDocuments(), 3);
   assert.equal((await cinemas.findOne({ _id: 'rap-ha-noi' })).name, 'Custom cinema');
   const dates = new Map();
@@ -49,7 +51,8 @@ test('demo week is repeatable and preserves existing records', async t => {
     for (const room of list) {
       let last = 0;
       const shows = await slots.find({ roomId: room._id }).sort({ startTime: 1 }).toArray();
-      assert.equal(shows.length, 27);
+      assert.equal(shows.filter(s => !previews.has(s.movieId)).length, 27);
+      assert.equal(shows.length, room.name === 'Phòng 03' ? 27 : 28);
       for (const slot of shows) {
         assert.ok(+slot.startTime >= last);
         const movie = movies.find(m => m.id === slot.movieId);
@@ -63,10 +66,13 @@ test('demo week is repeatable and preserves existing records', async t => {
         last = +slot.endTime;
       }
     }
-    assert.equal(films.size, 25);
+    assert.equal(films.size, 27);
   }
   assert.equal(dates.size, 7);
-  for (const films of dates.values()) assert.equal(films.size, 25);
+  for (const [date, films] of dates) {
+    assert.equal(films.size, date === first.firstDay ? 27 : 25);
+    assert.equal([...films].filter(id => !previews.has(id)).length, 25);
+  }
   const prior = await slots.findOne();
   await slots.updateOne({ _id: prior._id }, { $set: { price: 12345 } });
   const original = await slots.find().sort({ _id: 1 }).toArray();

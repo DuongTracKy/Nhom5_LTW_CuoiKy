@@ -26,8 +26,17 @@ function schedule(firstDay, movies) {
     for (const [site, cinemaId] of plan.cinemaIds.entries()) {
       for (const [i, room] of plan.rooms.entries()) {
         const number = site * plan.rooms.length + i;
-        for (const [s, time] of times.entries()) {
-          const movieId = plan.movieIds[(day * 4 + number + s * 9) % plan.movieIds.length];
+        // Keep the original 243 IDs and film assignments stable across seed runs.
+        const sessions = times.map((time, s) => ({
+          key: [day, number, s].join('/'), time, offset: i * plan.roomOffsetMinutes,
+          movieId: plan.movieIds[(day * 4 + number + s * 9) % plan.movieIds.length],
+        }));
+        if (day === 0) {
+          for (const preview of plan.previews.filter(p => p.room === room.name)) {
+            sessions.push({ ...preview, key: 'preview/' + cinemaId + '/' + preview.movieId, offset: 0 });
+          }
+        }
+        for (const { key, time, offset, movieId } of sessions) {
           const movie = movies.get(movieId);
           if (!movie || movie.deleted) continue;
           const { price, duration } = movie;
@@ -35,10 +44,10 @@ function schedule(firstDay, movies) {
             throw Error('Invalid movie data');
           }
           const startTime = new Date(Date.parse(firstDay + 'T' + time + ':00+07:00') +
-            (day * 1440 + i * plan.roomOffsetMinutes) * 60000);
+            (day * 1440 + offset) * 60000);
           const endTime = new Date(+startTime + (duration + 15) * 60000);
           result.push({ cinemaId, room, slot: {
-            _id: stableId([day, number, s].join('/')), movieId, startTime, endTime,
+            _id: stableId(key), movieId, startTime, endTime,
             price, vipPrice: price + plan.vipSupplement,
           } });
         }

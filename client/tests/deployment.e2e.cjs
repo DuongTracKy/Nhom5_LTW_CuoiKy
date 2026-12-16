@@ -85,7 +85,10 @@ test('frontend and Function on separate origins', { timeout: 60000 }, async t =>
     const cinemas = await list('cinemas');
     const rooms = await list('rooms');
     const slots = await list('showtimes');
-    assert.deepEqual([films.length, cinemas.length, rooms.length, slots.length], [25, 3, 9, 243]);
+    assert.deepEqual([films.length, cinemas.length, rooms.length, slots.length], [27, 3, 9, 249]);
+    const previews = slots.filter(slot => ['tt21357150', 'tt31378509'].includes(slot.movieId));
+    assert.equal(slots.length - previews.length, 243);
+    assert.equal(new Set(previews.map(slot => slot.movieId + '/' + slot.room.cinemaId)).size, 6);
     for (const slot of slots) {
       assert.ok(films.some(f => f.id === slot.movieId));
       assert.ok(rooms.some(r => r.id === slot.roomId && r.cinemaId === slot.room.cinemaId));

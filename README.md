@@ -65,7 +65,7 @@ local hoặc commit file `.env`.
 ## Khởi tạo lịch chiếu thử nghiệm
 
 Tại thư mục gốc, chạy `npm ci --prefix server` và `npm ci --prefix client`.
-Dùng một MongoDB riêng cho thử nghiệm. Máy chủ lấy 25 phim gốc từ
+Dùng một MongoDB riêng cho thử nghiệm. Máy chủ lấy 25 phim gốc cùng Avengers: Doomsday và Dune 3 từ
 `server/data/movies.json` và đọc các thay đổi của Admin từ MongoDB.
 Sau khi sửa danh mục gốc trong `client/public/data`, chạy
 `npm --prefix server run sync:catalog` rồi kiểm tra diff của hai file JSON.
@@ -74,7 +74,9 @@ Sau khi sửa danh mục gốc trong `client/public/data`, chạy
    `MONGO_URI` trong `server/.env` và đặt biến môi trường `CGV_DEMO_URI`
    của terminal cùng trỏ tới database này. Script chỉ đọc URI từ terminal.
 2. Khi API đã dừng, chạy `npm --prefix server run seed:demo`. Trên database
-   trống sẽ có 3 rạp, mỗi rạp 3 phòng (60, 70, 80 ghế) và 81 suất.
+   trống sẽ có 3 rạp, mỗi rạp 3 phòng (60, 70, 80 ghế) và 81 suất thường.
+   Mỗi rạp có thêm hai suất chiếu sớm mô phỏng vào sáng ngày đầu cho hai phim mới.
+   Tổng cộng có 243 suất gốc và 6 suất mới. Chạy lại trên tuần đã tạo giữ nguyên ID và phim của các suất cũ.
    Lịch 7 ngày bắt đầu từ ngày mai theo giờ Việt Nam. Ngày đầu được lưu
    tại `demoSeeds` với ID `week-v1`. Chạy lại sẽ giữ nguyên tuần đó và
    chỉ bổ sung bản ghi còn thiếu. Phòng khác sơ đồ, phim bị ẩn và khung

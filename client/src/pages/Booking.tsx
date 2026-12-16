@@ -329,7 +329,7 @@ export default function Booking() {
           <aside className="booking-summary">
             <h2>Thông tin đặt vé</h2>
             <div className="summary-movie">
-              <div className="mini-poster"><MoviePoster movie={movie} /></div>
+              <div className="mini-poster"><MoviePoster movie={movie} showImage /></div>
               <div>
                 <h3>{movie.title}</h3>
                 <p>{movie.genre}</p>

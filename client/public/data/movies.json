@@ -2224,5 +2224,49 @@
         "profile_path": "https://image.tmdb.org/t/p/w185/hcrNRIptYMRXgkJ9k76BlQu6DQp.jpg"
       }
     ]
+  },
+  {
+    "id": "tt21357150",
+    "title": "Avengers: Doomsday",
+    "original_title": "Avengers: Doomsday",
+    "tagline": "Những thế giới khác nhau, một hiểm họa chung.",
+    "genre": "Hành Động",
+    "duration": 150,
+    "age": "PG-13",
+    "release": "2026-12-18",
+    "rating": 0,
+    "emoji": "🛡️",
+    "poster": "poster-space",
+    "poster_url": "https://images.metahub.space/poster/medium/tt21357150/img",
+    "description": "Doctor Doom đẩy nhiều thế giới vào hiểm nguy. Các Avengers phải sát cánh cùng những đồng minh mới để ngăn chặn thảm họa.",
+    "director": "Anthony Russo, Joe Russo",
+    "actors": "Robert Downey Jr., Chris Hemsworth, Anthony Mackie",
+    "price": 90000,
+    "showtimes": [
+      "08:00"
+    ],
+    "trailer_youtube_key": "irVNGjRFZGk"
+  },
+  {
+    "id": "tt31378509",
+    "title": "Dune 3: Hành Tinh Cát – Phần Ba",
+    "original_title": "Dune: Part Three",
+    "tagline": "Trên Arrakis, quyền lực luôn có giá của nó.",
+    "genre": "Khoa Học Viễn Tưởng",
+    "duration": 140,
+    "age": "PG-13",
+    "release": "2026-12-18",
+    "rating": 0,
+    "emoji": "🏜️",
+    "poster": "poster-summer",
+    "poster_url": "https://images.metahub.space/poster/medium/tt31378509/img",
+    "description": "Trên ngai vàng, Paul Atreides đối mặt với hậu quả của những lựa chọn năm xưa. Một âm mưu mới buộc anh phải cân nhắc giữa số phận của đế chế và những người thân yêu.",
+    "director": "Denis Villeneuve",
+    "actors": "Timothée Chalamet, Zendaya, Florence Pugh, Jason Momoa",
+    "price": 90000,
+    "showtimes": [
+      "08:05"
+    ],
+    "trailer_youtube_key": "uJqaGLmZpGo"
   }
 ]

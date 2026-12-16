@@ -99,6 +99,7 @@ test('Cinema coursework with the production client and isolated mongod', { timeo
     await page.waitForURL(booking);
     await page.reload();
     await vip.waitFor();
+    assert.equal(await page.locator('.booking-summary .mini-poster img').getAttribute('src'), movie.poster_url);
     assert.equal(await page.locator('.filter-bar select').inputValue(), slot.room.cinemaId);
   });
   await t.test('VIP, eight-seat limit, total, confirmation, conflict, revenue and cancellation', async () => {
