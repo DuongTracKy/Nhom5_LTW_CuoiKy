@@ -19,6 +19,12 @@ const bookingSchema = new mongoose.Schema(
         message: 'Phải có ít nhất 1 ghế',
       },
     },
+    // Optional on existing tickets. The API validates phone for new purchases.
+    phone: String,
+    snapshot: {
+      cinemaId: String, cinemaName: String, roomName: String, movieId: String,
+      movieTitle: String, startTime: Date, name: String, email: String,
+    },
     totalPrice: { type: Number, required: true, min: 0 },
     status: {
       type: String,
@@ -34,9 +40,22 @@ bookingSchema.index(
   { unique: true, partialFilterExpression: { status: 'paid' } }
 );
 
+// Old tickets may use A01 or lower-case seats. Do not rewrite their original data.
+bookingSchema.statics.canonicalSeat = function (value) {
+  return String(value).trim().toUpperCase().replace(/^([A-Z])0+([1-9]\d*)$/, '$1$2');
+};
+
 bookingSchema.statics.getBookedSeats = async function (showtimeId) {
   const bookings = await this.find({ showtimeId, status: 'paid' }).select('seats');
-  return bookings.flatMap((b) => b.seats);
+  return bookings.flatMap((b) => b.seats.map(this.canonicalSeat));
 };
+
+bookingSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.__v;
+    return ret;
+  },
+});
 
 module.exports = mongoose.model('Booking', bookingSchema);

@@ -1,3 +1,4 @@
+const { getJwtSecret } = require('../config/db');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
@@ -10,7 +11,7 @@ const verifyToken = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
 
     const user = await User.findById(decoded.id).select('name email role');
     if (!user) {
@@ -19,6 +20,7 @@ const verifyToken = async (req, res, next) => {
 
     req.user = {
       id: user._id.toString(),
+      _id: user._id.toString(),
       name: user.name,
       email: user.email,
       role: user.role,
@@ -34,7 +36,7 @@ const verifyToken = async (req, res, next) => {
     if (err.name === 'JsonWebTokenError') {
       return res.status(401).json({ message: 'Token không hợp lệ' });
     }
-    next(err); 
+    next(err);
   }
 };
 

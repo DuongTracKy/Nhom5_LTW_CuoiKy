@@ -1,11 +1,18 @@
 const mongoose = require('mongoose');
 
 const roomSchema = new mongoose.Schema({
+  // Legacy rooms may have no cinema until an administrator assigns one.
+  cinemaId: { type: String, ref: 'Cinema' },
   name: {
     type: String,
     required: [true, 'Vui lòng nhập tên phòng'],
     trim: true,
-    unique: true,
+  },
+  capacity: {
+    type: Number,
+    validate: function (n) {
+      return Number.isInteger(n) && n > (this.rows - 1) * this.cols && n <= this.rows * this.cols;
+    },
   },
   rows: {
     type: Number,
@@ -21,7 +28,7 @@ const roomSchema = new mongoose.Schema({
     max: [30, 'Số ghế mỗi hàng tối đa là 30'],
     validate: { validator: Number.isInteger, message: 'Số ghế mỗi hàng phải là số nguyên' },
   },
-  
+
   vipRows: {
     type: [Number],
     default: [],
@@ -31,6 +38,16 @@ const roomSchema = new mongoose.Schema({
       },
       message: 'vipRows chứa hàng không tồn tại trong phòng',
     },
+  },
+});
+
+roomSchema.index({ cinemaId: 1, name: 1 }, { unique: true });
+
+roomSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.__v;
+    return ret;
   },
 });
 

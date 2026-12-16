@@ -1,8 +1,23 @@
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+  import.meta.env.VITE_API_URL?.trim() || '/api';
 
-export const TOKEN_STORAGE_KEY = 'cgv_token';
-export const USER_STORAGE_KEY = 'cgv_auth_user';
+const sessionKey = 'cgv_session';
+let inMemoryAuthToken = sessionStorage.getItem(sessionKey);
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setAuthToken(token: string | null): void {
+  inMemoryAuthToken = token;
+  if (token) sessionStorage.setItem(sessionKey, token);
+  else sessionStorage.removeItem(sessionKey);
+}
+
+export function getAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -71,9 +86,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const { body, headers: customHeaders, ...rest } = options;
   const headers = new Headers(customHeaders);
 
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  const session = inMemoryAuthToken;
+  if (session) {
+    headers.set('Authorization', `Bearer ${session}`);
   }
 
   let serializedBody: BodyInit | undefined;
@@ -105,12 +120,17 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     );
   }
 
+  if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
+    throw new ApiError('API trả về HTML. Kiểm tra VITE_API_URL và routing.', response.status, 'INVALID_RESPONSE');
+  }
   const payload = await parseResponseBody(response);
 
   if (!response.ok) {
     if (response.status === 401) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(USER_STORAGE_KEY);
+      if (session && session === inMemoryAuthToken) {
+        setAuthToken(null);
+        if (unauthorizedHandler) unauthorizedHandler();
+      }
       throw new ApiError(
         extractErrorMessage(
           payload,
@@ -126,7 +146,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       throw new ApiError(
         extractErrorMessage(
           payload,
-          'Ghế bạn chọn đã có người đặt. Vui lòng chọn ghế khác.'
+          'Dữ liệu bị trùng lặp hoặc xung đột.'
         ),
         409,
         'CONFLICT',

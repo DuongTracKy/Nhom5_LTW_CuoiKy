@@ -1,92 +1,120 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Cinema, Movie, Room, Showtime } from '../types';
-import useFetch from '../hooks/useFetch';
+import type {
+  Cinema,
+  CreateRoomPayload,
+  CreateShowtimePayload,
+  Movie,
+  Room,
+  Showtime,
+} from '../types/index';
+import * as movieService from '../services/movieService';
+import * as roomService from '../services/roomService';
 
 interface CatalogValue {
   movies: Movie[];
+  saveMovie: (movie: Movie, editing: boolean) => Promise<void>;
+  deleteMovie: (id: string) => Promise<void>;
   cinemas: Cinema[];
+  saveCinema: (cinema: Cinema) => Promise<void>;
   rooms: Room[];
   showtimes: Showtime[];
   loading: boolean;
   error: string;
   retry: () => void;
-  saveMovie: (movie: Movie) => void;
-  deleteMovie: (id: string) => void;
-  saveCinema: (cinema: Cinema) => void;
-  saveRoom: (room: Room) => void;
-  deleteRoom: (id: string) => void;
-  saveShowtime: (showtime: Showtime) => void;
-  deleteShowtime: (id: string) => void;
+  deleteCinema: (id: string) => Promise<void>;
+  createRoom: (payload: CreateRoomPayload) => Promise<Room>;
+  updateRoom: (id: string, payload: CreateRoomPayload) => Promise<Room>;
+  deleteRoom: (id: string) => Promise<void>;
+  createShowtime: (payload: CreateShowtimePayload) => Promise<Showtime>;
+  updateShowtime: (id: string, payload: CreateShowtimePayload) => Promise<Showtime>;
+  deleteShowtime: (id: string) => Promise<void>;
 }
 
 const CatalogContext = createContext<CatalogValue | undefined>(undefined);
 
-function readLocal<T>(key: string): T | null {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved === null ? null : JSON.parse(saved) as T;
-  } catch {
-    return null;
-  }
-}
-
-function makeDefaultRooms(cinemas: Cinema[]): Room[] {
-  return cinemas.flatMap(cinema => Array.from({ length: cinema.rooms }, (_, index) => ({
-    id: `${cinema.id}-phong-${index + 1}`,
-    cinemaId: cinema.id,
-    name: `Phòng ${index + 1}`,
-    capacity: 60
-  })));
-}
-
-function saveOrReplace<T extends { id: string }>(items: T[], item: T): T[] {
-  return items.some(old => old.id === item.id)
-    ? items.map(old => old.id === item.id ? item : old)
-    : [...items, item];
-}
-
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const movieFetch = useFetch<Movie[]>(import.meta.env.BASE_URL + 'data/movies.json');
-  const cinemaFetch = useFetch<Cinema[]>(import.meta.env.BASE_URL + 'data/cinemas.json');
-  const [savedMovies, setSavedMovies] = useState<Movie[] | null>(() => readLocal<Movie[]>('cgv_admin_movies'));
-  const [savedCinemas, setSavedCinemas] = useState<Cinema[] | null>(() => readLocal<Cinema[]>('cgv_admin_cinemas'));
-  const [savedRooms, setSavedRooms] = useState<Room[] | null>(() => readLocal<Room[]>('cgv_admin_rooms'));
-  const [showtimes, setShowtimes] = useState<Showtime[]>(() => readLocal<Showtime[]>('cgv_admin_showtimes') ?? []);
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [cinemas, setCinemas] = useState<Cinema[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [showtimes, setShowtimes] = useState<Showtime[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const movies = savedMovies ?? movieFetch.data ?? [];
-  const cinemas = savedCinemas ?? cinemaFetch.data ?? [];
-  const rooms = savedRooms ?? makeDefaultRooms(cinemas);
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [movieList, cinemaList, roomList, showtimeList] = await Promise.all([
+        movieService.getMovies(),
+        movieService.getCinemas(),
+        roomService.getRooms(),
+        movieService.getShowtimes(),
+      ]);
+      setMovies(movieList);
+      setCinemas(cinemaList);
+      setRooms(roomList);
+      setShowtimes(showtimeList);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu rạp và lịch chiếu.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { if (savedMovies !== null) localStorage.setItem('cgv_admin_movies', JSON.stringify(savedMovies)); }, [savedMovies]);
-  useEffect(() => { if (savedCinemas !== null) localStorage.setItem('cgv_admin_cinemas', JSON.stringify(savedCinemas)); }, [savedCinemas]);
-  useEffect(() => { if (savedRooms !== null) localStorage.setItem('cgv_admin_rooms', JSON.stringify(savedRooms)); }, [savedRooms]);
-  useEffect(() => { localStorage.setItem('cgv_admin_showtimes', JSON.stringify(showtimes)); }, [showtimes]);
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
-  function deleteMovie(id: string) {
-    setSavedMovies(movies.filter(movie => movie.id !== id));
-    setShowtimes(prev => prev.filter(showtime => showtime.movieId !== id));
+  async function refreshRooms() {
+    setRooms(await roomService.getRooms());
   }
 
-  function deleteRoom(id: string) {
-    setSavedRooms(rooms.filter(room => room.id !== id));
-    setShowtimes(prev => prev.filter(showtime => showtime.roomId !== id));
+  async function refreshShowtimes() {
+    setShowtimes(await movieService.getShowtimes());
+  }
+
+  async function saveAndRefresh<T>(operation: Promise<T>, refresh: () => Promise<unknown>) {
+    const result = await operation;
+    await refresh();
+    return result;
   }
 
   return (
-    <CatalogContext.Provider value={{
-      movies, cinemas, rooms, showtimes,
-      loading: movieFetch.loading || cinemaFetch.loading,
-      error: movieFetch.error || cinemaFetch.error,
-      retry: () => { movieFetch.retry(); cinemaFetch.retry(); },
-      saveMovie: movie => setSavedMovies(saveOrReplace(movies, movie)),
-      deleteMovie,
-      saveCinema: cinema => setSavedCinemas(saveOrReplace(cinemas, cinema)),
-      saveRoom: room => setSavedRooms(saveOrReplace(rooms, room)),
-      deleteRoom,
-      saveShowtime: showtime => setShowtimes(prev => saveOrReplace(prev, showtime)),
-      deleteShowtime: id => setShowtimes(prev => prev.filter(item => item.id !== id))
-    }}>
+    <CatalogContext.Provider
+      value={{
+        movies,
+        async saveMovie(movie, editing) {
+          const saved = await movieService.saveMovie(movie, editing);
+          setMovies(prev => editing ? prev.map(m => m.id === saved.id ? saved : m) : [...prev, saved]);
+        },
+        async deleteMovie(id) {
+          await movieService.deleteMovie(id);
+          setMovies(prev => prev.filter(m => m.id !== id));
+        },
+        cinemas,
+        async saveCinema(cinema) {
+          const saved = await movieService.saveCinema(cinema);
+          setCinemas(prev => cinema.id ? prev.map(c => c.id === saved.id ? saved : c) : [...prev, saved]);
+        },
+        rooms,
+        showtimes,
+        loading,
+        error,
+        retry: loadAll,
+        async deleteCinema(id) {
+          await movieService.deleteCinema(id);
+          setCinemas(prev => prev.filter(c => c.id !== id));
+        },
+        createRoom: data => saveAndRefresh(roomService.createRoom(data), refreshRooms),
+        updateRoom: (id, data) => saveAndRefresh(roomService.updateRoom(id, data),
+          () => Promise.all([refreshRooms(), refreshShowtimes()])),
+        deleteRoom: id => saveAndRefresh(roomService.deleteRoom(id), refreshRooms),
+        createShowtime: data => saveAndRefresh(movieService.createShowtime(data), refreshShowtimes),
+        updateShowtime: (id, data) => saveAndRefresh(movieService.updateShowtime(id, data), refreshShowtimes),
+        deleteShowtime: id => saveAndRefresh(movieService.deleteShowtime(id), refreshShowtimes),
+      }}
+    >
       {children}
     </CatalogContext.Provider>
   );
