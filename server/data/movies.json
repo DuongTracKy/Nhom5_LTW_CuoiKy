@@ -1866,6 +1866,43 @@
     ]
   },
   {
+    "id": "346364",
+    "tmdb_id": 346364,
+    "title": "Chú Hề Ma Quái",
+    "original_title": "It",
+    "tagline": "Nỗi sợ của bạn.",
+    "genre": "Kinh Dị",
+    "genres": [
+      { "id": 27, "name": "Phim Kinh Dị" },
+      { "id": 14, "name": "Phim Giả Tưởng" }
+    ],
+    "duration": 135,
+    "age": "T18",
+    "release": "2017-09-08",
+    "rating": 7.2,
+    "emoji": "🎈",
+    "poster": "poster-time",
+    "poster_url": "https://image.tmdb.org/t/p/w500/9E2y5Q7WlCVNEhP5GiVTjhEhx1o.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/original/tcheoA2nPATCm2vvXw2hVQoaEFD.jpg",
+    "description": "Khi hàng loạt đứa trẻ ở thị trấn Derry (Maine) mất tích một cách bí ẩn, một nhóm bạn trẻ bị xa lánh tự gọi là The Losers' Club phải đối mặt với nỗi sợ lớn nhất của chính mình khi đụng độ tên hề ma quái Pennywise.",
+    "director": "Andy Muschietti",
+    "actors": "Bill Skarsgård, Jaeden Martell, Finn Wolfhard, Sophia Lillis, Jeremy Ray Taylor",
+    "price": 85000,
+    "showtimes": [
+      "18:00",
+      "20:30",
+      "22:45"
+    ],
+    "spoken_languages": [
+      "Tiếng Anh"
+    ],
+    "subtitles": [
+      "Phụ đề Tiếng Việt"
+    ],
+    "trailer_youtube_key": "FnCdOQsX5kc",
+    "cast": []
+  },
+  {
     "id": "396535",
     "tmdb_id": 396535,
     "title": "Chuyến Tàu Sinh Tử",
@@ -2224,6 +2261,46 @@
         "profile_path": "https://image.tmdb.org/t/p/w185/hcrNRIptYMRXgkJ9k76BlQu6DQp.jpg"
       }
     ]
+  },
+  {
+    "id": "1368337",
+    "tmdb_id": 1368337,
+    "title": "Sử Thi Odyssey",
+    "original_title": "The Odyssey",
+    "tagline": "Hành trình trở về đầy bão tố.",
+    "genre": "Sử Thi",
+    "genres": [
+      { "id": 12, "name": "Phim Phiêu Lưu" },
+      { "id": 28, "name": "Phim Hành Động" },
+      { "id": 14, "name": "Phim Giả Tưởng" }
+    ],
+    "duration": 150,
+    "age": "T13",
+    "release": "2026-07-17",
+    "rating": 8.2,
+    "emoji": "⚔️",
+    "poster": "poster-summer",
+    "poster_url": "https://image.tmdb.org/t/p/w500/8H25l6n6nZ6l2x6f4z1w6J7l8y9.jpg",
+    "backdrop_url": "https://image.tmdb.org/t/p/original/8H25l6n6nZ6l2x6f4z1w6J7l8y9.jpg",
+    "description": "Chuyển thể từ thiên sử thi Hy Lạp bất hủ của Homer, bộ phim theo chân người hùng Odysseus trong chuyến hải trình đầy hiểm nguy kéo dài suốt mười năm để trở về quê hương Ithaca sau chiến tranh thành Troy, đối mặt với những quái vật thần thoại và cơn thịnh nộ của các vị thần.",
+    "director": "Christopher Nolan",
+    "actors": "Matt Damon, Tom Holland, Anne Hathaway, Zendaya, Robert Pattinson, Charlize Theron",
+    "price": 95000,
+    "showtimes": [
+      "10:30",
+      "14:00",
+      "18:30",
+      "21:15"
+    ],
+    "spoken_languages": [
+      "Tiếng Anh"
+    ],
+    "subtitles": [
+      "Phụ đề Tiếng Việt",
+      "Phụ đề Tiếng Anh"
+    ],
+    "trailer_youtube_key": "",
+    "cast": []
   },
   {
     "id": "tt21357150",
