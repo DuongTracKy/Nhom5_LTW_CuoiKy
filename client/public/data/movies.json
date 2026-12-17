@@ -2263,46 +2263,6 @@
     ]
   },
   {
-    "id": "1368337",
-    "tmdb_id": 1368337,
-    "title": "Sử Thi Odyssey",
-    "original_title": "The Odyssey",
-    "tagline": "Hành trình trở về đầy bão tố.",
-    "genre": "Sử Thi",
-    "genres": [
-      { "id": 12, "name": "Phim Phiêu Lưu" },
-      { "id": 28, "name": "Phim Hành Động" },
-      { "id": 14, "name": "Phim Giả Tưởng" }
-    ],
-    "duration": 150,
-    "age": "T13",
-    "release": "2026-07-17",
-    "rating": 8.2,
-    "emoji": "⚔️",
-    "poster": "poster-summer",
-    "poster_url": "https://image.tmdb.org/t/p/w500/8H25l6n6nZ6l2x6f4z1w6J7l8y9.jpg",
-    "backdrop_url": "https://image.tmdb.org/t/p/original/8H25l6n6nZ6l2x6f4z1w6J7l8y9.jpg",
-    "description": "Chuyển thể từ thiên sử thi Hy Lạp bất hủ của Homer, bộ phim theo chân người hùng Odysseus trong chuyến hải trình đầy hiểm nguy kéo dài suốt mười năm để trở về quê hương Ithaca sau chiến tranh thành Troy, đối mặt với những quái vật thần thoại và cơn thịnh nộ của các vị thần.",
-    "director": "Christopher Nolan",
-    "actors": "Matt Damon, Tom Holland, Anne Hathaway, Zendaya, Robert Pattinson, Charlize Theron",
-    "price": 95000,
-    "showtimes": [
-      "10:30",
-      "14:00",
-      "18:30",
-      "21:15"
-    ],
-    "spoken_languages": [
-      "Tiếng Anh"
-    ],
-    "subtitles": [
-      "Phụ đề Tiếng Việt",
-      "Phụ đề Tiếng Anh"
-    ],
-    "trailer_youtube_key": "",
-    "cast": []
-  },
-  {
     "id": "tt21357150",
     "title": "Avengers: Doomsday",
     "original_title": "Avengers: Doomsday",
